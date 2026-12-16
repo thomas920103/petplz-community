@@ -899,10 +899,11 @@ function aQs() {
   var d = A(), st = d.st, qs = d.qs || [], pre = S.f.qpre || {}, flt = S.f.qf || '열림';
   var list = qs.filter(function (q) { return flt === '전체' || (flt === '열림' ? q.open : !q.open); });
   var qa = d.qauto || {kws: [], urls: {}, guess: {}}, lr = qa.last;
-  var h = '<div class="card"><h3>🤖 질문글 자동 수집</h3><div class="small">네이버 검색에서 키워드로 카페글을 찾아 <b>고다·냥이네의 질문형 글</b>만 골라 자동으로 목록에 넣어요. 우리 활동자 글은 빼고, 14일 지난 자동 수집 글은 자동으로 닫혀요. 네이버 개발자센터(developers.naver.com)에서 [애플리케이션 등록 → 검색 API]로 받은 키를 넣어 주세요.</div>' +
+  var h = '<div class="card"><h3>🤖 질문글 자동 수집</h3><div class="small">네이버 검색에서 키워드로 카페글을 찾아 <b>고다·냥이네의 질문형 글</b>만 골라 자동으로 목록에 넣어요. 우리 활동자 글은 빼고, 14일 지난 자동 수집 글은 자동으로 닫혀요. 검색 API는 2026년 7월부터 <b>네이버 클라우드 NAVER API HUB</b>에서 발급해요 (예전 개발자센터 키도 2027년 6월까지는 써요).</div>' +
     '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="qaOn" ' + (qa.on ? 'checked' : '') + '> 자동 수집 켜기</label>' +
-    '<div class="grid2"><div><label class="f">Client ID</label><input class="in" id="qaId" value="' + esc(qa.id || '') + '"></div>' +
-    '<div><label class="f">Client Secret' + (qa.secret ? ' · <span class="ok">저장됨</span>' : '') + '</label><input class="in" id="qaSec" type="password" placeholder="' + (qa.secret ? '바꿀 때만 입력' : '') + '"></div></div>' +
+    '<label class="f">키 종류</label><select class="in" id="qaMode" style="width:auto"><option value="hub" ' + (qa.mode !== 'dev' ? 'selected' : '') + '>NAVER API HUB (네이버 클라우드)</option><option value="dev" ' + (qa.mode === 'dev' ? 'selected' : '') + '>예전 네이버 개발자센터 키</option></select>' +
+    '<div class="grid2"><div><label class="f">Client ID (API Key ID)</label><input class="in" id="qaId" value="' + esc(qa.id || '') + '"></div>' +
+    '<div><label class="f">Client Secret (API Key)' + (qa.secret ? ' · <span class="ok">저장됨</span>' : '') + '</label><input class="in" id="qaSec" type="password" placeholder="' + (qa.secret ? '바꿀 때만 입력' : '') + '"></div></div>' +
     '<label class="f">수집 간격</label><select class="in" id="qaH" style="width:auto">' + [1, 2, 3, 4, 6, 8, 12].map(function (n) { return '<option value="' + n + '" ' + (n === (qa.hours || 3) ? 'selected' : '') + '>' + n + '시간마다</option>'; }).join('') + '</select>' +
     '<label class="f">검색 키워드 (줄마다 하나)</label><textarea class="in" id="qaKw" style="min-height:120px">' + esc((qa.kws || []).join('\n')) + '</textarea>' +
     '<label class="f">카페 주소 (cafe.naver.com/ 뒤 영문)</label><div class="grid2">' + st.cafes.map(function (c, i) {
@@ -932,7 +933,7 @@ function aQs() {
   $$('#aqF [data-v]').forEach(function (c) { c.onclick = function () { S.f.qf = c.dataset.v; render(); }; });
   $('#qaSave').onclick = function () {
     var urls = {}; st.cafes.forEach(function (c, i) { urls[c] = $('#qaU_' + i).value.trim(); });
-    run($('#qaSave'), 'aQAuto', [S.t, 'save', {on: $('#qaOn').checked, id: $('#qaId').value.trim(), secret: $('#qaSec').value.trim(), hours: +$('#qaH').value, kws: $('#qaKw').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), urls: urls}],
+    run($('#qaSave'), 'aQAuto', [S.t, 'save', {on: $('#qaOn').checked, mode: $('#qaMode').value, id: $('#qaId').value.trim(), secret: $('#qaSec').value.trim(), hours: +$('#qaH').value, kws: $('#qaKw').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), urls: urls}],
       function (x) { return '저장했어요.' + (x.qaNote || ''); }).catch(function () {});
   };
   $('#qaRun').onclick = function () {
