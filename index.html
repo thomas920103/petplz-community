@@ -104,6 +104,7 @@ body.wide .gcards .card{margin:0}
 body.wide .selbar{bottom:12px}
 .selbar .btn.sm{background:#fff;color:var(--dark)}
 .selbar .btn.sm.red{background:#ff6b6b;color:#fff}
+.pbar{height:8px;border-radius:6px;background:var(--line,#e3ece8);overflow:hidden}.pbar i{display:block;height:100%;border-radius:6px}
 </style>
 </head>
 <body>
@@ -292,6 +293,14 @@ function monthMoney(m) {
   return {acts: acts, ok: ok, wait: wait, rej: acts.filter(function (a) { return a.status === '반려'; }), okSum: okSum, waitSum: sum(wait, function (a) { return a.est; }), paid: paid,
           paidSum: paid ? +paid.gross : 0, left: okSum - (paid ? +paid.gross : 0)};
 }
+function weekStartOf(day) { var d = new Date(day + 'T00:00:00Z'), w = (d.getUTCDay() + 6) % 7; return new Date(d.getTime() - w * 864e5).toISOString().slice(0, 10); }
+function progOf(acts, day) {
+  var ws = weekStartOf(day), m = ym(day);
+  var cnt = function (f) { var a = acts.filter(function (x) { return x.status !== '반려' && f(x.date); }); return {p: a.filter(function (x) { return x.kind === '게시글'; }).length, c: sum(a.filter(function (x) { return x.kind === '댓글'; }), function (x) { return +x.qty || 1; })}; };
+  return {w: cnt(function (d) { return d >= ws && d <= day; }), m: cnt(function (d) { return ym(d) === m; })};
+}
+function bar(done, goal) { var r = goal ? Math.min(100, Math.round(done / goal * 100)) : 100; return '<div class="pbar"><i style="width:' + r + '%;background:' + (done >= goal ? 'var(--ok,#1a7f5a)' : 'var(--pri)') + '"></i></div>'; }
+function goalLine(label, done, goal) { return '<div class="row" style="margin:6px 0 2px"><span>' + label + '</span><span class="sp"></span><b>' + done + '</b><span class="muted">/ ' + goal + '건</span>' + (done >= goal ? '<span class="badge ok">달성</span>' : '') + '</div>' + bar(done, goal); }
 function todayLeft(cafe) {
   var d = S.d, lim = d.st.limits || {}, today = d.today, out = [];
   ['게시글', '댓글'].forEach(function (k) {
@@ -314,6 +323,15 @@ function uHome() {
   var lm = addMonth(m, -1), lmm = monthMoney(lm);
   if (lmm.left > 0) h += '<div class="card" data-go="pay" style="cursor:pointer"><div class="row"><b>💰 ' + (+lm.slice(5)) + '월 활동비 ' + won(lmm.left) + '원</b><span class="sp"></span><span class="badge warn">지급 예정</span></div></div>';
   if (nm) h += '<div class="card" data-go="more" data-sub="inq" style="cursor:pointer"><b>💬 담당자 메시지 ' + nm + '건</b> <span class="muted">눌러서 보기 ›</span></div>';
+  var gp = st.goal;
+  if (gp && (+gp.week.goal['게시글'] || +gp.week.goal['댓글'])) {
+    var wl = gp.week.left, todayP = Math.ceil(wl['게시글'] / gp.week.daysLeft), todayC = Math.ceil(wl['댓글'] / gp.week.daysLeft);
+    h += '<div class="card"><h3>🎯 이번 주 권장 활동 <span class="muted" style="font-weight:400">(' + esc(gp.week.start.slice(5).replace('-', '/')) + '~, 두 카페 합계)</span></h3>' +
+      goalLine('게시글', gp.week.done['게시글'], gp.week.goal['게시글']) + goalLine('댓글', gp.week.done['댓글'], gp.week.goal['댓글']) +
+      (wl['게시글'] || wl['댓글'] ? '<div class="small" style="margin-top:8px">오늘 권장: ' + [todayP ? '게시글 ' + todayP + '건' : '', todayC ? '댓글 ' + todayC + '건' : ''].filter(Boolean).join(' · ') + ' (남은 ' + gp.week.daysLeft + '일 기준)</div>' : '<div class="small ok" style="margin-top:8px">이번 주 목표를 채웠어요 👏</div>') +
+      '<h3 style="margin-top:14px">' + (+m.slice(5)) + '월 최소 활동</h3>' + goalLine('게시글', gp.month.done['게시글'], gp.month.goal['게시글']) + goalLine('댓글', gp.month.done['댓글'], gp.month.goal['댓글']) +
+      '<div class="small" style="margin-top:8px">반려된 활동은 빼고 세요. 주 목표만 꾸준히 채우면 월 최소 활동도 채워져요.</div></div>';
+  }
   var lim = st.limits || {};
   if (+lim['게시글'] || +lim['댓글']) h += '<div class="card"><h3>오늘 남은 인정 한도</h3>' + st.cafes.map(function (c) { return '<div class="row" style="margin:4px 0"><b style="width:70px">' + esc(c) + '</b><span class="muted">' + esc(todayLeft(c)) + '</span></div>'; }).join('') +
     (lim.topic ? '<div class="small" style="margin-top:6px">게시글은 카페마다 하루 자유 주제 1건 + 브랜드 주제 1건</div>' : '') + '</div>';
@@ -545,6 +563,12 @@ function aDash() {
       '<div class="stat"><b>' + a.filter(function (x) { return x.status === '대기'; }).length + '</b><span>검수 대기</span></div></div>' +
       '<table class="t" style="margin-top:10px"><tr><td>' + (+m.slice(5)) + '월 인정 금액</td><td class="n"><b>' + won(okSum) + '원</b></td></tr><tr><td>검수 대기 (예상)</td><td class="n">' + won(waitSum) + '원</td></tr>' +
       '<tr><td>' + (+lm.slice(5)) + '월 미지급</td><td class="n ' + (lUnpaid ? 'bad' : '') + '">' + won(lUnpaid) + '원</td></tr>' +
+      (function () {
+        var gg = (d.st.goals || {})[g]; if (!gg || !(+gg.week['게시글'] || +gg.week['댓글'])) return '';
+        var au = us.filter(function (u) { return u.status === '활동'; });
+        var ok = au.filter(function (u) { var pr = progOf(d.acts.filter(function (x) { return x.uid === u.id; }), d.today); return pr.w.p >= gg.week['게시글'] && pr.w.c >= gg.week['댓글']; }).length;
+        return '<tr><td>이번 주 목표 달성 (글 ' + gg.week['게시글'] + '·댓글 ' + gg.week['댓글'] + ')</td><td class="n"><b>' + ok + '</b> / ' + au.length + '명</td></tr>';
+      })() +
       '<tr><td>브랜드 글 표시 누락</td><td class="n">' + a.filter(function (x) { return x.topic === '브랜드' && !x.disclosed; }).length + '건</td></tr></table></div>';
   });
   h += '</div>';
@@ -705,9 +729,11 @@ function aPeople() {
     if (!us.length && S.g === 'all') return;
     h += '<div class="card"><h3>' + esc(g) + ' <span class="muted">' + us.length + '명</span></h3>' + (us.length ? us.map(function (u) {
       var n = d.acts.filter(function (a) { return a.uid === u.id && ym(a.date) === m && a.status !== '반려'; }).length;
+      var gg = (d.st.goals || {})[u.group], pr = gg ? progOf(d.acts.filter(function (a) { return a.uid === u.id; }), d.today) : null;
+      var gtxt = pr && (+gg.week['게시글'] || +gg.week['댓글']) ? '<span class="muted">이번 주 글 <b class="' + (pr.w.p >= gg.week['게시글'] ? 'ok' : '') + '">' + pr.w.p + '/' + gg.week['게시글'] + '</b> 댓글 <b class="' + (pr.w.c >= gg.week['댓글'] ? 'ok' : '') + '">' + pr.w.c + '/' + gg.week['댓글'] + '</b> · 이번 달 글 ' + pr.m.p + '/' + gg.month['게시글'] + ' 댓글 ' + pr.m.c + '/' + gg.month['댓글'] + '</span>' : '';
       return '<div class="item row"><b>' + esc(u.name) + '</b>' + (u.status !== '활동' ? '<span class="badge ' + (u.status === '중단' ? 'err' : 'warn') + '">' + esc(u.status) + '</span>' : '') +
         (u.linked ? '<span class="badge pri">V.I.B 연동</span>' : (u.pwDefault ? '<span class="badge warn">첫 로그인 전</span>' : '')) + '<span class="muted">' + esc(u.phone || '') + (u.cafeIds ? ' · ' + esc(u.cafeIds) : '') + '</span><span class="sp"></span>' +
-        '<span class="muted">' + (+m.slice(5)) + '월 ' + n + '건</span>' + (u.linked ? '' : '<button class="btn sm sub" data-view="' + u.id + '">화면 보기</button><button class="btn sm sub" data-ued="' + u.id + '">수정</button>') + '</div>';
+        (gtxt || '<span class="muted">' + (+m.slice(5)) + '월 ' + n + '건</span>') + (u.linked ? '' : '<button class="btn sm sub" data-view="' + u.id + '">화면 보기</button><button class="btn sm sub" data-ued="' + u.id + '">수정</button>') + '</div>';
     }).join('') : '<div class="muted">' + (g === '앰버서더' ? '연동된 앰버서더가 없어요.' : '아직 없어요.') + '</div>') + '</div>';
   });
   $('#view').innerHTML = h;
@@ -798,6 +824,12 @@ function aSet() {
         '<td><input type="checkbox" id="lt_' + i + '" ' + (l.topic ? 'checked' : '') + '></td><td>' + (g === '앰버서더' ? '<span class="small">V.I.B 앱</span>' : num('fr_' + i, st.free[g])) + '</td>' +
         '<td><select class="in" id="tx_' + i + '" style="padding:7px">' + TX.map(function (t) { return '<option value="' + t[0] + '"' + (st.taxDefault[g] === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></td></tr>';
     }).join('') + '</table></div>' +
+    '<h3 style="margin-top:16px">권장 활동량 (두 카페 합계)</h3><div class="small">주 목표(월~일)와 월 최소. 기본값은 최저시급(10,700원) 기준 게시글 3분·댓글 1분으로 슈퍼카사바 3포 비용 18,857원을 넘는 양(월 110분)이에요. 0이면 목표 없음.</div>' +
+    '<div class="tw" style="margin-top:8px"><table class="t"><tr><th>그룹</th><th>주 게시글</th><th>주 댓글</th><th>월 최소 게시글</th><th>월 최소 댓글</th><th>월 활동 시간</th></tr>' + st.groups.map(function (g, i) {
+      var go = (st.goals || {})[g] || {week: {}, month: {}};
+      return '<tr><td><b>' + esc(g) + '</b></td><td>' + num('gw1_' + i, go.week['게시글'] || 0) + '</td><td>' + num('gw2_' + i, go.week['댓글'] || 0) + '</td><td>' + num('gm1_' + i, go.month['게시글'] || 0) + '</td><td>' + num('gm2_' + i, go.month['댓글'] || 0) + '</td>' +
+        '<td class="small">' + ((+go.month['게시글'] || 0) * 3 + (+go.month['댓글'] || 0)) + '분 · ' + won(Math.round(((+go.month['게시글'] || 0) * 3 + (+go.month['댓글'] || 0)) * 10700 / 60)) + '원</td></tr>';
+    }).join('') + '</table></div>' +
     '<h3 style="margin-top:16px">대가성 표시 문구 (그룹별)</h3>' + gs.map(function (g, i) { return '<div class="row" style="margin:4px 0;flex-wrap:nowrap"><b style="width:80px;flex:0 0 80px">' + esc(g) + '</b><input class="in" id="ph_' + i + '" value="' + esc(st.phrases[g] || '') + '"></div>'; }).join('') + '</div>';
   h += '<div class="card"><h3>목록</h3><label class="f">카페</label><input class="in" id="sCafes" value="' + esc(st.cafes.join(', ')) + '"><label class="f">게시판 (입력 도움말)</label><input class="in" id="sBoards" value="' + esc(st.boards.join(', ')) + '">' +
     '<label class="f">제품 (플토 발주서 상품명과 같게)</label><input class="in" id="sProducts" value="' + esc(st.products.join(', ')) + '">' +
@@ -809,15 +841,12 @@ function aSet() {
   h += '<div class="card"><h3>📦 바이럴 리포트 연결 코드 (플토 발주서)</h3><div class="small">바이럴 리포트 [설정 → 커뮤니티 앱 연결]에 한 번 붙여 넣으면, 발주서 받을 때 발송 대기 신청이 자동으로 들어가요.</div>' +
     (d.pltoCode ? '<div class="copy" style="margin-top:8px"><span style="font-size:12px">' + esc(d.pltoCode) + '</span><button class="btn sm" id="cpPl">복사</button></div>' : '<div class="alert" style="margin-top:8px">웹 앱으로 배포한 뒤에 나와요.</div>') + '</div>';
   var kk = st.kakao || {}, DOW = ['일', '월', '화', '수', '목', '금', '토'];
-  var TPL = '[펫플즈 커뮤니티] #{이름}님, #{날짜} 오늘 남은 권장 활동이에요.\n#{남은활동}\n활동한 글·댓글은 앱에 꼭 등록해 주세요.\n앱 열기: #{앱주소}';
-  h += '<div class="card"><h3>📣 저녁 잔여 활동 카톡 알림</h3><div class="small">권장 활동량(카페 하나당 하루)을 다 채우지 않은 사람에게 정해진 시각에 카카오 알림톡을 보내요. 연락처가 있고 본인이 알림을 끄지 않은 활동 인원만. 발송은 솔라피(SOLAPI) 알림톡 · 건당 약 8~13원.</div>' +
+  var TPL = '[펫플즈 커뮤니티] #{이름}님, #{날짜} 기준 남은 권장 활동이에요.\n#{남은활동}\n활동한 글·댓글은 앱에 꼭 등록해 주세요.\n앱 열기: #{앱주소}';
+  h += '<div class="card"><h3>📣 저녁 잔여 활동 카톡 알림</h3><div class="small">이번 주 권장 활동량을 다 채우지 않은 사람에게 \'이번 주 남은 활동 + 오늘 권장량\'을 카카오 알림톡으로 보내요 (달 마지막 주는 월 최소량 기준). 연락처가 있고 본인이 알림을 끄지 않은 활동 인원만. 발송은 솔라피(SOLAPI) 알림톡 · 건당 약 8~13원.</div>' +
     '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600"><input type="checkbox" id="kOn" ' + (kk.on ? 'checked' : '') + '> 자동 알림 켜기</label>' +
     '<div class="grid2" style="margin-top:6px"><div><label class="f">보내는 시각</label><select class="in" id="kHour">' + [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map(function (x) { return '<option value="' + x + '"' + ((kk.hour || 18) === x ? ' selected' : '') + '>' + (x < 12 ? '오전 ' + x : x === 12 ? '낮 12' : '오후 ' + (x - 12)) + '시</option>'; }).join('') + '</select></div>' +
     '<div><label class="f">요일</label><div class="row" id="kDays" style="gap:4px">' + DOW.map(function (n, i) { return '<button type="button" class="chip' + ((kk.days || []).indexOf(i) >= 0 ? ' on' : '') + '" data-d="' + i + '">' + n + '</button>'; }).join('') + '</div></div></div>' +
-    '<div class="tw" style="margin-top:10px"><table class="t"><tr><th>그룹</th><th>알림</th><th>권장 게시글/일 (카페당)</th><th>권장 댓글/일 (카페당)</th></tr>' + st.groups.map(function (g, i) {
-      var go = (kk.goals || {})[g] || st.limits[g] || {};
-      return '<tr><td><b>' + esc(g) + '</b></td><td><input type="checkbox" id="kg_' + i + '" ' + ((kk.groups || []).indexOf(g) >= 0 ? 'checked' : '') + '></td><td>' + num('kp_' + i, go['게시글'] || 0) + '</td><td>' + num('kc_' + i, go['댓글'] || 0) + '</td></tr>';
-    }).join('') + '</table></div>' +
+    '<label class="f">알림 받을 그룹</label><div class="row">' + st.groups.map(function (g, i) { return '<label style="display:flex;gap:6px;align-items:center;margin-right:12px"><input type="checkbox" id="kg_' + i + '" ' + ((kk.groups || []).indexOf(g) >= 0 ? 'checked' : '') + '> ' + esc(g) + '</label>'; }).join('') + '</div>' +
     '<h3 style="margin-top:14px">솔라피 알림톡 연결</h3><div class="grid2">' +
     '<div><label class="f">API Key</label><input class="in" id="kKey" value="' + esc(kk.apiKey || '') + '" autocomplete="off"></div>' +
     '<div><label class="f">API Secret ' + (d.kakaoSecret ? '<span class="ok">· 저장됨</span>' : '') + '</label><input class="in" type="password" id="kSec" placeholder="' + (d.kakaoSecret ? '바꿀 때만 입력' : '솔라피 API Secret') + '" autocomplete="new-password"></div>' +
@@ -860,8 +889,12 @@ function aSet() {
     var s = {groups: $('#sGroups').value, cafes: $('#sCafes').value, boards: $('#sBoards').value, products: $('#sProducts').value, rates: rates, limits: limits, free: free, phrases: phrases, taxDefault: tax, freeProduct: fp,
              payRule: $('#sPay').value, notice: {title: $('#nT').value, body: $('#nB').value}, ambSheet: $('#sAmb').value.trim(), notify: $('#sNt').checked};
     var kg = [], goals = {};
-    st.groups.forEach(function (g, i) { if ($('#kg_' + i).checked) kg.push(g); goals[g] = {'게시글': +$('#kp_' + i).value || 0, '댓글': +$('#kc_' + i).value || 0}; });
-    s.kakao = {on: $('#kOn').checked, hour: +$('#kHour').value, days: $$('#kDays .on').map(function (b) { return +b.dataset.d; }), groups: kg, goals: goals,
+    st.groups.forEach(function (g, i) {
+      if ($('#kg_' + i).checked) kg.push(g);
+      goals[g] = {week: {'게시글': +$('#gw1_' + i).value || 0, '댓글': +$('#gw2_' + i).value || 0}, month: {'게시글': +$('#gm1_' + i).value || 0, '댓글': +$('#gm2_' + i).value || 0}};
+    });
+    s.goals = goals;
+    s.kakao = {on: $('#kOn').checked, hour: +$('#kHour').value, days: $$('#kDays .on').map(function (b) { return +b.dataset.d; }), groups: kg,
                apiKey: $('#kKey').value.trim(), apiSecret: $('#kSec').value.trim(), pfId: $('#kPf').value.trim(), templateId: $('#kTp').value.trim(), from: $('#kFrom').value.trim(), appUrl: $('#kUrl').value.trim()};
     if (s.kakao.on && !kg.length) return toast('알림 보낼 그룹을 하나 이상 골라 주세요.');
     run($('#sGo'), 'aSettings', [S.t, s], '설정을 저장했어요.').catch(function () {});
