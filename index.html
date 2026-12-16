@@ -166,7 +166,8 @@ function setData(d) {
   if (keep.admin) S.adm = keep;
   lsSet(KEY_D, JSON.stringify(keep));
 }
-function logoutLocal() { S.t = null; S.d = null; S.adm = null; S.ro = false; lsSet(KEY_T, null); lsSet(KEY_D, null); renderLogin(); }
+function extTok(t) { try { if (ADMIN_ONLY && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) { if (t) chrome.storage.local.set({cmTok: t}); else chrome.storage.local.remove('cmTok'); } } catch (e) {} }
+function logoutLocal() { extTok(null); S.t = null; S.d = null; S.adm = null; S.ro = false; lsSet(KEY_T, null); lsSet(KEY_D, null); renderLogin(); }
 function busy(btn, on, label) { if (!btn) return; btn.disabled = !!on; if (on) { btn.dataset.l = btn.textContent; btn.textContent = label || '처리 중...'; } else if (btn.dataset.l) btn.textContent = btn.dataset.l; }
 function run(btn, fn, args, ok, after) {
   busy(btn, true);
@@ -244,7 +245,7 @@ function renderLogin() {
     busy($('#lgo'), true, '로그인 중...');
     call('login', id, pw).then(function (x) {
       if (ADMIN_ONLY && !x.admin) { call('logout', x.token).catch(function () {}); busy($('#lgo'), false); return toast('관리자 전용 프로그램이에요. 활동 인원은 휴대폰 앱을 써 주세요.'); }
-      S.t = x.token; lsSet(KEY_T, x.token); S.tab = x.admin ? 'dash' : 'home'; setData(x);
+      S.t = x.token; lsSet(KEY_T, x.token); S.tab = x.admin ? 'dash' : 'home'; setData(x); if (x.admin) extTok(x.token);
       if (x.mustChange) renderChangePw(true, pw); else render();
     }).catch(function (e) { busy($('#lgo'), false); toast(e.message); });
   };
@@ -402,11 +403,12 @@ function actLine(a, opts) {
   opts = opts || {};
   return '<div class="item"><div class="row">' + statusBadge(a.status) + '<span class="badge">' + esc(a.cafe) + '</span><span class="badge">' + esc(a.kind) + (a.qty > 1 ? ' ×' + a.qty : '') + '</span>' +
     '<span class="badge ' + (a.topic === '브랜드' ? 'pri' : '') + '">' + esc(a.topic) + '</span>' + (a.topic === '브랜드' && !a.disclosed ? '<span class="badge err">표시 없음</span>' : '') +
-    (a.paid ? '<span class="badge ok">지급 완료</span>' : '') + '<span class="sp"></span><span class="muted">' + esc(md(a.date)) + ' · ' + (a.status === '반려' ? '0' : won(a.est)) + '원</span></div>' +
+    (a.paid ? '<span class="badge ok">지급 완료</span>' : '') + (a.gone ? '<span class="badge err">🗑 삭제됨</span>' : '') + '<span class="sp"></span><span class="muted">' + esc(md(a.date)) + ' · ' + (a.status === '반려' ? '0' : won(a.est)) + '원</span></div>' +
     (opts.who ? '<div class="small" style="margin-top:4px">' + opts.who + '</div>' : '') +
     '<div class="t" style="margin-top:4px">' + esc(a.title || '(제목 없음)') + '</div>' + (a.board ? '<div class="small">' + esc(a.board) + '</div>' : '') +
     '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.url) + '</a>' +
-    (a.reason ? '<div class="alert ' + (a.status === '반려' ? 'err' : '') + '" style="margin:6px 0 0">담당자: ' + esc(a.reason) + '</div>' : '') +
+    (a.gone && !a.goneSame ? '<div class="alert" style="margin:6px 0 0">' + esc(String(a.gone).slice(5, 16)) + ' 카페에서 삭제된 것을 확인했어요. 올린 다음 날 이후 삭제라 활동비는 그대로 인정돼요.</div>' : '') +
+    (a.reason ? '<div class="alert ' + (a.status === '반려' ? 'err' : '') + '" style="margin:6px 0 0">' + (a.goneSame ? '' : '담당자: ') + esc(a.reason) + '</div>' : '') +
     (a.memo ? '<div class="small">메모: ' + esc(a.memo) + '</div>' : '') + (opts.btns || '') + '</div>';
 }
 function uList() {
@@ -691,7 +693,7 @@ function aActs() {
     h += '<div class="tw"><table class="t"><tr><th>날짜</th><th>그룹</th><th>이름</th><th>카페</th><th>게시판</th><th>구분</th><th>주제</th><th>제목 / URL</th><th>표시</th><th>상태</th><th class="n">금액</th><th>지급</th></tr>' + list.map(function (a) {
       return '<tr data-ed="' + a.id + '" style="cursor:pointer"><td>' + esc(a.date) + '</td><td>' + esc(a.group) + '</td><td>' + esc(a.uname || '') + '</td><td>' + esc(a.cafe) + '</td><td>' + esc(a.board || '') + '</td><td>' + esc(a.kind) + (a.qty > 1 ? '×' + a.qty : '') + '</td><td>' + esc(a.topic) + '</td>' +
         '<td style="max-width:360px"><div>' + esc(a.title || '') + '</div><a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.url) + '</a></td><td>' + (a.topic === '브랜드' ? (a.disclosed ? '✔' : '<b class="bad">없음</b>') : '-') + '</td>' +
-        '<td>' + statusBadge(a.status) + (a.reason ? '<div class="small">' + esc(a.reason) + '</div>' : '') + '</td><td class="n">' + won(a.status === '인정' ? a.fee : a.est) + '</td><td>' + (a.paid ? '<span class="badge ok">완료</span>' : '') + '</td></tr>';
+        '<td>' + statusBadge(a.status) + (a.gone ? ' <span class="badge err">삭제됨</span>' : '') + (a.reason ? '<div class="small">' + esc(a.reason) + '</div>' : '') + '</td><td class="n">' + won(a.status === '인정' ? a.fee : a.est) + '</td><td>' + (a.paid ? '<span class="badge ok">완료</span>' : '') + '</td></tr>';
     }).join('') + '</table></div>';
   } else h += '<div class="card">' + (list.length ? list.slice(0, 300).map(function (a) { return '<div data-ed="' + a.id + '">' + actLine(a, {who: whoOf(a, um)}) + '</div>'; }).join('') : '<div class="muted">기록이 없어요.</div>') + '</div>';
   $('#view').innerHTML = h;
@@ -936,7 +938,7 @@ function start() {
   try { S.d = JSON.parse(lsGet(KEY_D) || 'null'); } catch (e) { S.d = null; }
   if (S.d) { S.tab = S.d.admin ? 'dash' : 'home'; if (S.d.admin) S.adm = S.d; }
   render();
-  call('boot', S.t).then(function (x) { setData(x); var tabs = x.admin ? ATABS : UTABS; if (!tabs.some(function (t) { return t[0] === S.tab; })) S.tab = x.admin ? 'dash' : 'home'; render(); })
+  call('boot', S.t).then(function (x) { setData(x); if (x.admin) extTok(S.t); var tabs = x.admin ? ATABS : UTABS; if (!tabs.some(function (t) { return t[0] === S.tab; })) S.tab = x.admin ? 'dash' : 'home'; render(); })
     .catch(function (e) { if (!S.d) { toast(e.message); } });
 }
 start();
