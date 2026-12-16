@@ -105,6 +105,10 @@ body.wide .selbar{bottom:12px}
 .selbar .btn.sm{background:#fff;color:var(--dark)}
 .selbar .btn.sm.red{background:#ff6b6b;color:#fff}
 .pbar{height:8px;border-radius:6px;background:var(--line,#e3ece8);overflow:hidden}.pbar i{display:block;height:100%;border-radius:6px}
+.gstep{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.gstep:first-child{border-top:0}
+.gno{flex:0 0 24px;height:24px;border-radius:50%;background:var(--pri2);color:var(--pri);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.gt{font-weight:700;font-size:15px}.gd{font-size:14px;line-height:1.6;margin-top:2px}.card.guide{border:1.5px solid var(--pri2)}
+.nav button{min-width:0}.btn.sm{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -262,7 +266,7 @@ function renderChangePw(must, oldPw) {
   sheet(html, function (el, close) { $('#cpGo').onclick = function () { doIt(close); }; });
 }
 
-var UTABS = [['home', '🏠', '홈'], ['add', '✏️', '활동 등록'], ['list', '📋', '내 활동'], ['pay', '💰', '활동비'], ['more', '☰', '더보기']];
+var UTABS = [['home', '🏠', '홈'], ['add', '✏️', '활동 등록'], ['list', '📋', '내 활동'], ['pay', '💰', '활동비'], ['inq', '💬', '문의'], ['more', '☰', '더보기']];
 function newMsgs() { return (S.d.inq || []).filter(function (q) { var t = q.thread || []; return t.length && t[t.length - 1].by === 'admin' && !q.closed && lsGet('cm.seen.' + q.id) !== String(t.length); }).length; }
 function renderUser() {
   var d = S.d, nm = newMsgs();
@@ -270,12 +274,13 @@ function renderUser() {
     (S.ro ? '<button class="me" id="backAdm">← 관리자로</button>' : '<button class="me" id="meBtn">' + esc(d.me.name) + '님</button>') + '</div>' +
     (S.ro ? '<div class="alert" style="margin:0;border-radius:0">👀 ' + esc(d.me.name) + ' (' + esc(d.me.group) + ') 화면 보기 — 보기 전용</div>' : '') +
     '<main id="view"></main><nav class="nav">' + UTABS.map(function (t) {
-      return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '"><span class="ic">' + t[1] + '</span>' + t[2] + (t[0] === 'more' && nm ? '<span class="dot">' + nm + '</span>' : '') + '</button>';
+      return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '"><span class="ic">' + t[1] + '</span>' + t[2] + (t[0] === 'inq' && nm ? '<span class="dot">' + nm + '</span>' : '') + '</button>';
     }).join('') + '</nav>';
   $$('.nav button').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.tab; S.sub = ''; S.f = {}; render(); window.scrollTo(0, 0); }; });
   if (S.ro) $('#backAdm').onclick = function () { S.ro = false; S.d = S.adm; S.tab = 'people'; render(); };
   else $('#meBtn').onclick = function () { S.tab = 'more'; S.sub = 'me'; render(); };
-  ({home: uHome, add: uAdd, list: uList, pay: uPay, more: uMore})[S.tab] ? ({home: uHome, add: uAdd, list: uList, pay: uPay, more: uMore})[S.tab]() : uHome();
+  var UV = {home: uHome, add: uAdd, list: uList, pay: uPay, inq: uInq, more: uMore};
+  (UV[S.tab] || uHome)();
   if (!S.ro) showNotice();
 }
 function showNotice() {
@@ -322,7 +327,10 @@ function uHome() {
     '<div class="small" style="margin-top:8px">' + esc(st.payRule) + '</div></div>';
   var lm = addMonth(m, -1), lmm = monthMoney(lm);
   if (lmm.left > 0) h += '<div class="card" data-go="pay" style="cursor:pointer"><div class="row"><b>💰 ' + (+lm.slice(5)) + '월 활동비 ' + won(lmm.left) + '원</b><span class="sp"></span><span class="badge warn">지급 예정</span></div></div>';
-  if (nm) h += '<div class="card" data-go="more" data-sub="inq" style="cursor:pointer"><b>💬 담당자 메시지 ' + nm + '건</b> <span class="muted">눌러서 보기 ›</span></div>';
+  if (nm) h += '<div class="card" data-go="inq" style="cursor:pointer"><b>💬 담당자 답변 ' + nm + '건</b> <span class="muted">눌러서 보기 ›</span></div>';
+  var gOpen = lsGet('cm.guide.fold') !== '1';
+  h += '<div class="card guide"><div class="row" id="gFold" style="cursor:pointer"><h3 style="margin:0">📖 활동 가이드</h3><span class="sp"></span><span class="muted">' + (gOpen ? '접기 ▲' : '펼치기 ▼') + '</span></div>' +
+    (gOpen ? '<div style="margin-top:10px">' + guideHtml(st) + '</div>' : '') + '</div>';
   var gp = st.goal;
   if (gp && (+gp.week.goal['게시글'] || +gp.week.goal['댓글'])) {
     var wl = gp.week.left, todayP = Math.ceil(wl['게시글'] / gp.week.daysLeft), todayC = Math.ceil(wl['댓글'] / gp.week.daysLeft);
@@ -334,13 +342,15 @@ function uHome() {
   var lim = st.limits || {};
   if (+lim['게시글'] || +lim['댓글']) h += '<div class="card"><h3>오늘 남은 인정 한도</h3>' + st.cafes.map(function (c) { return '<div class="row" style="margin:4px 0"><b style="width:70px">' + esc(c) + '</b><span class="muted">' + esc(todayLeft(c)) + '</span></div>'; }).join('') +
     (lim.topic ? '<div class="small" style="margin-top:6px">게시글은 카페마다 하루 자유 주제 1건 + 브랜드 주제 1건</div>' : '') + '</div>';
-  h += '<div class="card"><h3>📌 브랜드 글·댓글엔 꼭 넣어 주세요</h3><div class="copy"><span>' + esc(st.phrase) + '</span><button class="btn sm" id="cpPh">복사</button></div>' +
-    '<div class="small" style="margin-top:8px">제목 또는 본문 첫 줄(댓글은 댓글 안)에 넣어야 해요. 펫플즈를 언급하지 않는 자유 주제 글은 넣지 않아도 돼요. 구매 링크·쿠폰·다른 브랜드 비방은 넣지 마세요.</div></div>';
   if (st.free.qty) h += '<div class="card" data-go="more" data-sub="req" style="cursor:pointer;border:1.5px solid ' + (st.free.used ? 'var(--line)' : 'var(--pri)') + '"><div class="row"><b>🎁 ' + (+st.free.month.slice(5)) + '월 무상 제공 · ' + esc(st.free.product) + ' ' + st.free.qty + '포</b><span class="sp"></span>' +
     (st.free.used ? '<span class="badge ok">신청 완료</span>' : '<span class="badge warn">신청 전 ›</span>') + '</div></div>';
+  var wq = (d.inq || []).filter(function (q) { return q.waiting; }).length;
+  h += '<div class="card" data-go="inq" style="cursor:pointer"><div class="row"><b>💬 궁금한 점은 언제든 담당자에게</b><span class="sp"></span><span class="muted">문의하기 ›</span></div>' +
+    '<div class="small" style="margin-top:4px">활동 방법·활동비·제품·개인 사정 무엇이든 괜찮아요. 담당자만 볼 수 있어요.' + (wq ? ' (답변 기다리는 문의 ' + wq + '건)' : '') + '</div></div>';
   h += '<button class="btn" data-go="add">✏️ 활동 등록하기</button>';
   $('#view').innerHTML = h;
-  if ($('#cpPh')) $('#cpPh').onclick = function (e) { e.stopPropagation(); copyText(st.phrase); };
+  bindGuide(st);
+  $('#gFold').onclick = function () { lsSet('cm.guide.fold', gOpen ? '1' : '0'); render(); };
   $$('[data-go]').forEach(function (c) { c.onclick = function () { S.tab = c.dataset.go; S.sub = c.dataset.sub || ''; render(); window.scrollTo(0, 0); }; });
 }
 function actForm(pre, st, opt) {
@@ -441,14 +451,14 @@ function uMore() {
   if (S.sub === 'me') return uMe();
   if (S.sub === 'guide') return uGuide();
   var nm = newMsgs(), wr = S.d.reqs.filter(function (r) { return r.status === '신청' || r.status === '승인 대기'; }).length;
-  $('#view').innerHTML = '<div class="card">' + [['req', '📦 제품 신청', wr ? '진행 중 ' + wr + '건' : ''], ['inq', '💬 문의 · 담당자 메시지', nm ? '새 메시지 ' + nm : ''], ['guide', '📖 활동 가이드', ''], ['me', '👤 내 정보 · 비밀번호', '']].map(function (x) {
+  $('#view').innerHTML = '<div class="card">' + [['req', '📦 제품 신청', wr ? '진행 중 ' + wr + '건' : ''], ['guide', '📖 활동 가이드', ''], ['me', '👤 내 정보 · 비밀번호', '']].map(function (x) {
     return '<div class="item row" data-sub="' + x[0] + '" style="cursor:pointer"><b>' + x[1] + '</b><span class="sp"></span>' + (x[2] ? '<span class="badge warn">' + x[2] + '</span>' : '') + '<span class="muted">›</span></div>';
   }).join('') + '</div>' + (S.ro ? '' : '<button class="btn sub" id="lo">로그아웃</button>');
   $$('[data-sub]').forEach(function (c) { c.onclick = function () { S.sub = c.dataset.sub; render(); window.scrollTo(0, 0); }; });
   if ($('#lo')) $('#lo').onclick = function () { if (confirm('로그아웃할까요?')) { call('logout', S.t).catch(function () {}); logoutLocal(); } };
 }
 function backBtn() { return '<button class="btn sm sub" id="bk" style="margin-bottom:10px">‹ 더보기</button>'; }
-function bindBack() { $('#bk').onclick = function () { S.sub = ''; render(); }; }
+function bindBack() { if ($('#bk')) $('#bk').onclick = function () { S.sub = ''; render(); }; }
 function uReq() {
   var d = S.d, st = d.st, me = d.me, fr = st.free, kind = S.f.kind || (fr.qty && !fr.used ? '월 제공' : '추가');
   var h = backBtn() + '<div class="card"><h3>📦 제품 신청</h3><div class="seg" id="rk">' + (fr.qty ? '<button data-v="월 제공" class="' + (kind === '월 제공' ? 'on' : '') + '">' + (+fr.month.slice(5)) + '월 무상 제공</button>' : '') +
@@ -486,15 +496,16 @@ function thread(q, mineBy) {
 function uInq() {
   var d = S.d;
   d.inq.forEach(function (q) { lsSet('cm.seen.' + q.id, String((q.thread || []).length)); });
-  var h = backBtn() + '<div class="card"><h3>💬 문의하기</h3><div class="chips" id="qk">' + ['활동', '활동비', '제품', '기타'].map(function (k, i) { return '<span class="chip ' + ((S.f.qk || '활동') === k ? 'on' : '') + '" data-v="' + k + '">' + k + '</span>'; }).join('') + '</div>' +
+  var h = (S.tab === 'inq' ? '' : backBtn()) + '<div class="card"><h3>💬 담당자에게 문의하기</h3><div class="small" style="margin-bottom:10px">궁금한 점, 개인 사정(활동 쉬기·연락처 변경 등) 무엇이든 남겨 주세요. 담당자만 볼 수 있고, 답변이 오면 여기와 하단 [문의]에 표시돼요.</div><div class="chips" id="qk">' + ['활동 방법', '활동비', '제품·배송', '개인 문의', '기타'].map(function (k, i) { return '<span class="chip ' + ((S.f.qk || '활동 방법') === k ? 'on' : '') + '" data-v="' + k + '">' + k + '</span>'; }).join('') + '</div>' +
     '<textarea class="in" id="qt" style="margin-top:10px" placeholder="궁금한 점을 적어 주세요"></textarea><button class="btn" id="qGo">보내기</button></div>';
+  if (d.inq.length) h += '<h3 style="margin:16px 4px 6px">내 문의 (' + d.inq.length + ')</h3>';
   h += d.inq.map(function (q) {
-    return '<div class="card"><div class="row"><b>' + esc(q.kind) + '</b><span class="sp"></span>' + (q.waiting ? '<span class="badge warn">답변 대기</span>' : q.closed ? '<span class="badge">완료</span>' : '<span class="badge ok">답변</span>') + '</div>' + thread(q) +
+    return '<div class="card"><div class="row"><b>' + esc(q.kind) + '</b><span class="muted">' + esc(String(q.date || '').slice(5, 16)) + '</span><span class="sp"></span>' + (q.waiting ? '<span class="badge warn">답변 대기</span>' : q.closed ? '<span class="badge">완료</span>' : '<span class="badge ok">답변</span>') + '</div>' + thread(q) +
       (S.ro ? '' : '<div class="row" style="flex-wrap:nowrap;margin-top:6px"><input class="in" id="qr_' + q.id + '" placeholder="이어서 쓰기"><button class="btn sm" data-qr="' + q.id + '">보내기</button></div>') + '</div>';
   }).join('');
   $('#view').innerHTML = h; bindBack();
   $$('#qk [data-v]').forEach(function (c) { c.onclick = function () { S.f.qk = c.dataset.v; $$('#qk .chip').forEach(function (x) { x.classList.toggle('on', x === c); }); }; });
-  $('#qGo').onclick = function () { if (S.ro) return toast('보기 전용 화면이에요.'); run($('#qGo'), 'inqSend', [S.t, {kind: S.f.qk || '활동', text: $('#qt').value}], '보냈어요. 답변이 오면 여기에 표시돼요.').catch(function () {}); };
+  $('#qGo').onclick = function () { if (S.ro) return toast('보기 전용 화면이에요.'); run($('#qGo'), 'inqSend', [S.t, {kind: S.f.qk || '활동 방법', text: $('#qt').value}], '보냈어요. 답변이 오면 여기에 표시돼요.').catch(function () {}); };
   $$('[data-qr]').forEach(function (b) { b.onclick = function () { run(b, 'inqReply', [S.t, b.dataset.qr, $('#qr_' + b.dataset.qr).value], '보냈어요.').catch(function () {}); }; });
 }
 function uMe() {
@@ -508,17 +519,36 @@ function uMe() {
   $('#mGo').onclick = function () { if (S.ro) return toast('보기 전용 화면이에요.'); run($('#mGo'), 'profileSave', [S.t, {phone: $('#mph').value, zip: $('#mzip').value, addr: $('#maddr').value, cafeIds: $('#mcafe').value, kakaoOff: !$('#mkk').checked}], '저장했어요.').catch(function () {}); };
   if ($('#mPw')) $('#mPw').onclick = function () { renderChangePw(false); };
 }
+function guideSteps(st) {
+  var lim = st.limits || {}, g = st.goal && st.goal.week ? st.goal.week.goal : null, hasGoal = g && (+g['게시글'] || +g['댓글']);
+  var dl = function (k) { return +lim[k] ? lim[k] + '건' : '제한 없음'; };
+  var steps = [];
+  if (hasGoal) steps.push(['🎯', '일주일 권장 활동', '<b>게시글 ' + (+g['게시글']) + '건 · 댓글 ' + (+g['댓글']) + '건</b> (고다·냥이네 합쳐서)<br><span class="muted">월요일마다 새로 시작해요. 평일 하루 게시글 1건 + 댓글 2~3건이면 충분해요.</span>']);
+  steps.push(['⏱', '하루 최대 인정', '카페 한 곳에서 하루 <b>게시글 ' + dl('게시글') + ' · 댓글 ' + dl('댓글') + '</b>까지만 인정돼요.' +
+    (lim.topic ? '<br><span class="muted">게시글은 하루에 자유 주제 1건 + 펫플즈 주제 1건이에요.</span>' : '') +
+    (hasGoal ? '<br><span class="muted">하루에 몰아서 하지 말고 며칠에 나눠 주세요. 넘친 활동은 등록되지 않아요.</span>' : '')]);
+  steps.push(['✏️', '올렸으면 바로 등록', '카페 글의 <b>[공유] → [URL 복사]</b> 후 앱 <b>[활동 등록]</b>에 붙여 넣어요. 댓글은 댓글 단 글 주소를 넣어요.']);
+  steps.push(['📌', '펫플즈 이야기엔 표시 문구', '제목이나 첫 줄(댓글은 댓글 안)에 꼭 넣어 주세요. 빠지면 인정되지 않아요.<div class="copy" style="margin-top:6px"><span>' + esc(st.phrase) + '</span><button class="btn sm" type="button" data-cpph>복사</button></div>']);
+  steps.push(['🚫', '하지 말아 주세요', '구매 링크·쿠폰, 다른 브랜드 비방, 써 보지 않은 효과, 같은 글 복사해서 두 카페에 올리기']);
+  steps.push(['💰', '활동비', '담당자가 확인해 <b>인정한 건만</b> 드려요. ' + esc(st.payRule)]);
+  return steps;
+}
+function guideHtml(st) {
+  return guideSteps(st).map(function (x, i) {
+    return '<div class="gstep"><div class="gno">' + (i + 1) + '</div><div><div class="gt">' + x[0] + ' ' + x[1] + '</div><div class="gd">' + x[2] + '</div></div></div>';
+  }).join('');
+}
+function bindGuide(st) { $$('[data-cpph]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); copyText(st.phrase); }; }); }
 function uGuide() {
   var st = S.d.st;
-  $('#view').innerHTML = backBtn() + '<div class="card"><h3>📖 활동 가이드</h3><ul style="padding-left:18px;margin:0;line-height:1.8">' + [
-    '활동한 글·댓글은 그날 바로 [활동 등록]에 URL과 함께 등록해 주세요.',
-    '브랜드(펫플즈) 언급 글·댓글엔 표시 문구 <b>' + esc(st.phrase) + '</b> 를 제목 또는 첫 줄에 꼭 넣어 주세요. 빠지면 인정되지 않아요.',
-    '구매 링크·쿠폰 코드·구매처 안내, 다른 브랜드 비방, 근거 없는 효능 표현(먼지 0%, 100% 탈취 등)은 쓰지 마세요.',
-    '고다·냥이네에 비슷한 글을 올릴 땐 사진과 글을 새로 써 주세요 (복사 금지).',
-    '카페 규정상 홍보가 허용된 게시판에만 브랜드 글을 올려 주세요.',
-    (+(st.limits || {})['게시글'] ? '카페마다 하루 게시글 ' + st.limits['게시글'] + '건' + (+st.limits['댓글'] ? ', 댓글 ' + st.limits['댓글'] + '건' : '') + '까지 인정돼요.' + (st.limits.topic ? ' 게시글은 자유 주제 1건 + 브랜드 주제 1건.' : '') : ''),
-    '활동비: ' + esc(st.payRule)
-  ].filter(Boolean).map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
+  $('#view').innerHTML = backBtn() + '<div class="card"><h3>📖 활동 가이드</h3>' + guideHtml(st) + '</div>' +
+    '<div class="card"><h3>더 알아 두면 좋아요</h3><ul style="padding-left:18px;margin:0;line-height:1.8">' + [
+      '내 고양이·내 집 이야기를 직접 찍은 사진과 함께 써 주세요.',
+      '카페 규정상 홍보가 허용된 게시판에만 펫플즈 글을 올려 주세요.',
+      '근거 없는 효능 표현(먼지 0%, 100% 탈취 등)은 쓰지 마세요.',
+      '카페 운영진에게 경고·삭제 연락을 받으면 바로 [문의]로 알려 주세요.'
+    ].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
+  bindGuide(st);
   bindBack();
 }
 
