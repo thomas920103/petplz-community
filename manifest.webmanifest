@@ -1,0 +1,17 @@
+{
+  "name": "펫플즈 커뮤니티 활동",
+  "short_name": "펫플즈 활동",
+  "description": "펫플즈 커뮤니티 활동 등록·활동비 확인·관리자 통합 관리",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f6f4",
+  "theme_color": "#123a31",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
