@@ -530,7 +530,7 @@ var QKW = ['모래', '냄새', '먼지', '화장실', '입문', '기타'];
 function qCard(q) {
   return '<div class="item"><div class="row"><span class="badge">' + esc(q.cafe) + '</span><span class="badge pri">' + esc(q.kw) + '</span>' + (q.mine ? '<span class="badge ok">내가 답변 중</span>' : '') +
     '<span class="sp"></span><span class="muted">' + esc(String(q.date).slice(5, 10).replace('-', '/')) + ' · 답변 ' + q.n + '/' + q.cap + '</span></div>' +
-    '<div class="t" style="margin-top:4px">' + esc(q.title) + '</div>' +
+    '<div class="t" style="margin-top:4px">' + esc(q.title) + '</div>' + (q.desc ? '<div class="small" style="margin-top:2px">' + esc(q.desc) + '</div>' : '') +
     '<div class="row" style="margin-top:8px"><button class="btn sm" data-qgo="' + esc(q.id) + '">' + (q.mine ? '글 다시 열기' : '답변하러 가기 ›') + '</button>' +
     (q.mine ? '<button class="btn sm sub" data-qreg="' + esc(q.id) + '">댓글 등록</button><button class="btn sm sub" data-qcancel="' + esc(q.id) + '">답변 안 할게요</button>' : '') + '</div></div>';
 }
@@ -538,7 +538,6 @@ function qTips() {
   return '<div class="card"><h3>💡 자연스러운 답변 요령</h3><ul style="padding-left:18px;margin:0;line-height:1.8;font-size:14px">' + [
     '질문에 대한 <b>답부터</b> 짧게. 그다음 내 경험(고양이 수·써 본 기간·써 본 모래)을 붙여요.',
     '펫플즈만 말하지 않아도 돼요. 다른 모래와 비교해 본 경험도 좋아요.',
-    '펫플즈를 언급하면 표시 문구를 꼭 댓글 안에 넣어요.',
     '이미 비슷한 답이 많이 달렸으면 억지로 쓰지 말고 다른 질문을 골라요.',
     '같은 글에는 한 번만, 다른 활동자 댓글에 맞장구치는 댓글은 쓰지 않아요.'
   ].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
@@ -899,14 +898,26 @@ function aInq() {
 function aQs() {
   var d = A(), st = d.st, qs = d.qs || [], pre = S.f.qpre || {}, flt = S.f.qf || '열림';
   var list = qs.filter(function (q) { return flt === '전체' || (flt === '열림' ? q.open : !q.open); });
-  var h = '<div class="card"><h3>🙋 답변 기다리는 질문 올리기</h3><div class="small">카페 회원이 올린 모래·냄새·먼지·화장실 질문글을 올리면 활동자 앱 홈에 보여요. 활동자가 자기 경험으로 댓글을 달고 댓글 활동으로 등록해요. ' +
+  var qa = d.qauto || {kws: [], urls: {}, guess: {}}, lr = qa.last;
+  var h = '<div class="card"><h3>🤖 질문글 자동 수집</h3><div class="small">네이버 검색에서 키워드로 카페글을 찾아 <b>고다·냥이네의 질문형 글</b>만 골라 자동으로 목록에 넣어요. 우리 활동자 글은 빼고, 14일 지난 자동 수집 글은 자동으로 닫혀요. 네이버 개발자센터(developers.naver.com)에서 [애플리케이션 등록 → 검색 API]로 받은 키를 넣어 주세요.</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="qaOn" ' + (qa.on ? 'checked' : '') + '> 자동 수집 켜기</label>' +
+    '<div class="grid2"><div><label class="f">Client ID</label><input class="in" id="qaId" value="' + esc(qa.id || '') + '"></div>' +
+    '<div><label class="f">Client Secret' + (qa.secret ? ' · <span class="ok">저장됨</span>' : '') + '</label><input class="in" id="qaSec" type="password" placeholder="' + (qa.secret ? '바꿀 때만 입력' : '') + '"></div></div>' +
+    '<label class="f">수집 간격</label><select class="in" id="qaH" style="width:auto">' + [1, 2, 3, 4, 6, 8, 12].map(function (n) { return '<option value="' + n + '" ' + (n === (qa.hours || 3) ? 'selected' : '') + '>' + n + '시간마다</option>'; }).join('') + '</select>' +
+    '<label class="f">검색 키워드 (줄마다 하나)</label><textarea class="in" id="qaKw" style="min-height:120px">' + esc((qa.kws || []).join('\n')) + '</textarea>' +
+    '<label class="f">카페 주소 (cafe.naver.com/ 뒤 영문)</label><div class="grid2">' + st.cafes.map(function (c, i) {
+      return '<div><div class="small">' + esc(c) + '</div><input class="in" id="qaU_' + i + '" value="' + esc((qa.urls || {})[c] || '') + '" placeholder="' + esc((qa.guess || {})[c] ? '자동: ' + qa.guess[c] : '예: ilovecat') + '"></div>';
+    }).join('') + '</div><div class="small">비워 두면 활동자가 등록한 글 주소에서 자동으로 찾아요.</div>' +
+    (lr ? '<div class="alert ' + (lr.error ? 'err' : '') + '" style="margin-top:10px">마지막 수집 ' + esc(String(lr.at || '').slice(5)) + ' · ' + (lr.error ? esc(lr.error) : '검색 ' + lr.scanned + '건 중 새 질문 ' + lr.added + '건' + (lr.skipOwn ? ' · 우리 활동자 글 ' + lr.skipOwn + '건 제외' : '')) + '</div>' : '') +
+    '<div class="row" style="margin-top:10px"><button class="btn" id="qaSave" style="flex:1">설정 저장</button><button class="btn sub" id="qaRun" style="flex:1">지금 수집</button></div></div>';
+  h += '<details class="card"' + (pre.url ? ' open' : '') + '><summary style="cursor:pointer;font-weight:700">✍️ 직접 올리기 (필요할 때만)</summary><div class="small">카페 회원이 올린 모래·냄새·먼지·화장실 질문글을 올리면 활동자 앱 홈에 보여요. 활동자가 자기 경험으로 댓글을 달고 댓글 활동으로 등록해요. ' +
     'PC 크롬에서는 카페 글 위에서 <b>마우스 오른쪽 → [펫플즈 질문 목록에 담기]</b>로 바로 담을 수 있어요.</div>' +
     '<div class="grid2" style="margin-top:10px"><div><label class="f">카페</label><select class="in" id="aqCafe">' + st.cafes.map(function (c) { return '<option ' + (pre.cafe === c ? 'selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
     '<div><label class="f">고민 종류</label><select class="in" id="aqKw">' + QKW.map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select></div></div>' +
     '<label class="f">질문 제목</label><input class="in" id="aqTitle" value="' + esc(pre.title || '') + '">' +
     '<label class="f">글 주소</label><input class="in" id="aqUrl" value="' + esc(pre.url || '') + '">' +
     '<label class="f">우리 활동자 답변 최대 (명)</label><select class="in" id="aqCap" style="width:auto">' + [1, 2, 3, 4, 5].map(function (n) { return '<option ' + (n === 3 ? 'selected' : '') + '>' + n + '</option>'; }).join('') + '</select>' +
-    '<button class="btn" id="aqAdd">올리기</button></div>';
+    '<button class="btn" id="aqAdd">올리기</button></details>';
   h += '<div class="card"><div class="chips" id="aqF">' + ['열림', '닫힘', '전체'].map(function (k) { return '<span class="chip ' + (flt === k ? 'on' : '') + '" data-v="' + k + '">' + k + '</span>'; }).join('') + '</div>' +
     (list.length ? list.map(function (q) {
       return '<div class="item"><div class="row"><span class="badge">' + esc(q.cafe) + '</span><span class="badge pri">' + esc(q.kw) + '</span>' + (q.open ? '' : '<span class="badge">닫힘' + (q.closed ? ' · ' + esc(q.closed) : '') + '</span>') +
@@ -919,6 +930,14 @@ function aQs() {
     }).join('') : '<div class="empty">질문글이 없어요.</div>') + '</div>';
   $('#view').innerHTML = h;
   $$('#aqF [data-v]').forEach(function (c) { c.onclick = function () { S.f.qf = c.dataset.v; render(); }; });
+  $('#qaSave').onclick = function () {
+    var urls = {}; st.cafes.forEach(function (c, i) { urls[c] = $('#qaU_' + i).value.trim(); });
+    run($('#qaSave'), 'aQAuto', [S.t, 'save', {on: $('#qaOn').checked, id: $('#qaId').value.trim(), secret: $('#qaSec').value.trim(), hours: +$('#qaH').value, kws: $('#qaKw').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), urls: urls}],
+      function (x) { return '저장했어요.' + (x.qaNote || ''); }).catch(function () {});
+  };
+  $('#qaRun').onclick = function () {
+    run($('#qaRun'), 'aQAuto', [S.t, 'run'], function (x) { var r = x.qa || {}; return r.error ? r.error : '새 질문 ' + r.added + '건을 넣었어요. (검색 ' + r.scanned + '건)'; }).catch(function () {});
+  };
   $('#aqAdd').onclick = function () {
     run($('#aqAdd'), 'qSave', [S.t, {cafe: $('#aqCafe').value, kw: $('#aqKw').value, title: $('#aqTitle').value.trim(), url: $('#aqUrl').value.trim(), cap: +$('#aqCap').value}], '올렸어요. 활동자 앱에 보여요.', function () { S.f.qpre = null; render(); }).catch(function () {});
   };
