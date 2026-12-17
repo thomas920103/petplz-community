@@ -119,7 +119,7 @@ body.wide .selbar{bottom:12px}
 var IS_PWA = typeof API_URL !== 'undefined' && !!API_URL;
 var ADMIN_ONLY = typeof IS_ADMIN_EXT !== 'undefined' && !!IS_ADMIN_EXT;
 var S = {t: null, d: null, tab: 'home', sub: '', ro: false, g: 'all', m: '', sel: {}, f: {}, adm: null};
-var KEY_T = 'cm.token', KEY_D = 'cm.data';
+var KP = typeof DEMO_MODE !== 'undefined' && DEMO_MODE ? 'demo.' : 'cm.', KEY_T = KP + 'token', KEY_D = KP + 'data';
 var $ = function (q) { return document.querySelector(q); };
 var $$ = function (q) { return Array.prototype.slice.call(document.querySelectorAll(q)); };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
@@ -612,15 +612,20 @@ function groups() { var d = A(); return d.st.groups.concat(d.ambOn ? ['앰버서
 function gOk(g) { return S.g === 'all' || S.g === g; }
 function userMap() { var o = {}; A().users.forEach(function (u) { o[u.id] = u; }); return o; }
 function actsG() { return A().acts.filter(function (a) { return gOk(a.group); }); }
+function openDemo() {
+  if (ADMIN_ONLY && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) return window.open(chrome.runtime.getURL('demo.html'), '_blank');
+  toast('활동자 화면 체험은 PC 관리자 확장에서 열 수 있어요. 실제 사람 화면은 [인원] → [화면 보기]로 볼 수 있어요.');
+}
 function renderAdmin() {
   var d = A(), wait = actsG().filter(function (a) { return a.status === '대기'; }).length;
   var rq = d.reqs.filter(function (r) { return gOk(r.group) && r.status === '승인 대기'; }).length, iq = d.inq.filter(function (q) { return gOk(q.group) && q.waiting; }).length;
   var cnt = {review: wait, req: rq, inq: iq};
-  $('#app').innerHTML = '<div class="top"><div class="logo">펫플즈 <b>커뮤니티 관리자</b></div><span class="sp"></span><button class="me" id="rf">↻ 새로고침</button></div>' +
+  $('#app').innerHTML = '<div class="top"><div class="logo">펫플즈 <b>커뮤니티 관리자</b></div><span class="sp"></span><button class="me" id="demoBtn" style="margin-right:6px">👀 활동자 화면 체험</button><button class="me" id="rf">↻ 새로고침</button></div>' +
     '<div class="anav">' + ATABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + (cnt[t[0]] ? '<span class="dot">' + cnt[t[0]] + '</span>' : '') + '</button>'; }).join('') + '</div>' +
     '<main><div class="gbar" id="gbar">' + ['all'].concat(groups()).map(function (g) { return '<span class="chip ' + (S.g === g ? 'on' : '') + '" data-g="' + esc(g) + '">' + (g === 'all' ? '전체 그룹' : esc(g)) + '</span>'; }).join('') + '</div><div id="view"></div></main>';
   $$('.anav button').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.tab; S.sel = {}; S.f = {}; render(); window.scrollTo(0, 0); }; });
   $$('#gbar [data-g]').forEach(function (c) { c.onclick = function () { S.g = c.dataset.g; S.sel = {}; render(); }; });
+  if ($('#demoBtn')) $('#demoBtn').onclick = openDemo;
   $('#rf').onclick = function () { call('boot', S.t).then(function (x) { setData(x); render(); toast('최신으로 불러왔어요.'); }).catch(function (e) { toast(e.message); }); };
   var v = {dash: aDash, review: aReview, acts: aActs, pay: aPay, people: aPeople, req: aReq, inq: aInq, qs: aQs, set: aSet}[S.tab];
   (v || aDash)();
