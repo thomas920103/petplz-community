@@ -1072,7 +1072,18 @@ function start() {
   call('boot', S.t).then(function (x) { setData(x); if (x.admin) extTok(S.t); var tabs = x.admin ? ATABS : UTABS; if (!tabs.some(function (t) { return t[0] === S.tab; })) S.tab = x.admin ? 'dash' : 'home'; if (x.admin) qHash(); render(); })
     .catch(function (e) { if (!S.d) { toast(e.message); } });
 }
+function extUpdateCheck() {
+  if (!(ADMIN_ONLY && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest)) return;
+  fetch(chrome.runtime.getURL('manifest.json'), {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (m) {
+    if (m.version && m.version !== chrome.runtime.getManifest().version) {
+      if ($('.sheet') || document.querySelector('button[disabled]')) return;
+      chrome.storage.local.set({reopen: location.href.split('#')[0]}, function () { chrome.runtime.reload(); });
+    }
+  }).catch(function () {});
+}
 start();
+extUpdateCheck();
+if (ADMIN_ONLY) setInterval(extUpdateCheck, 10 * 60 * 1000);
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
