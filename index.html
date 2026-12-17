@@ -613,7 +613,11 @@ function gOk(g) { return S.g === 'all' || S.g === g; }
 function userMap() { var o = {}; A().users.forEach(function (u) { o[u.id] = u; }); return o; }
 function actsG() { return A().acts.filter(function (a) { return gOk(a.group); }); }
 function openDemo() {
-  if (ADMIN_ONLY && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) return window.open(chrome.runtime.getURL('demo.html'), '_blank');
+  if (ADMIN_ONLY && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
+    var u = chrome.runtime.getURL('demo.html?g=' + encodeURIComponent('지인'));
+    if (chrome.windows && chrome.windows.create) return chrome.windows.create({url: u, type: 'popup', width: 460, height: 900}, function () { if (chrome.runtime.lastError) window.open(u, '_blank'); });
+    return window.open(u, '_blank');
+  }
   toast('활동자 화면 체험은 PC 관리자 확장에서 열 수 있어요. 실제 사람 화면은 [인원] → [화면 보기]로 볼 수 있어요.');
 }
 function renderAdmin() {
