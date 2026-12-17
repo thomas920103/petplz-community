@@ -917,8 +917,8 @@ function aQs() {
     '<label class="f">수집 간격</label><select class="in" id="qaH" style="width:auto">' + [1, 2, 3, 4, 6, 8, 12].map(function (n) { return '<option value="' + n + '" ' + (n === (qa.hours || 3) ? 'selected' : '') + '>' + n + '시간마다</option>'; }).join('') + '</select>' +
     '<label class="f">검색 키워드 (줄마다 하나)</label><textarea class="in" id="qaKw" style="min-height:120px">' + esc((qa.kws || []).join('\n')) + '</textarea>' +
     '<label class="f">카페 주소 (cafe.naver.com/ 뒤 영문)</label><div class="grid2">' + st.cafes.map(function (c, i) {
-      return '<div><div class="small">' + esc(c) + '</div><input class="in" id="qaU_' + i + '" value="' + esc((qa.urls || {})[c] || '') + '" placeholder="' + esc((qa.guess || {})[c] ? '자동: ' + qa.guess[c] : '예: ilovecat') + '"></div>';
-    }).join('') + '</div><div class="small">비워 두면 활동자가 등록한 글 주소에서 자동으로 찾아요.</div>' +
+      return '<div><div class="small">' + esc(c) + '</div><input class="in" id="qaU_' + i + '" value="' + esc((qa.urls || {})[c] || '') + '" placeholder="' + esc((qa.guess || {})[c] ? '활동 글 기준 추정: ' + qa.guess[c] + ' (확인 후 입력)' : '예: cafe.naver.com/abcd → abcd') + '"></div>';
+    }).join('') + '</div><div class="small"><b>꼭 넣어 주세요.</b> 이 주소의 카페 글만 모아요. 이름이 같은 다른(모방) 카페는 주소가 달라서 자동으로 빠져요. 카페 메인 화면 주소창의 cafe.naver.com/ 뒤 영문을 넣으면 돼요.</div>' +
     (lr ? '<div class="alert ' + (lr.error ? 'err' : '') + '" style="margin-top:10px">마지막 수집 ' + esc(String(lr.at || '').slice(5)) + ' · ' + (lr.error ? esc(lr.error) : '검색 ' + lr.scanned + '건 중 새 질문 ' + lr.added + '건' + (lr.skipOwn ? ' · 우리 활동자 글 ' + lr.skipOwn + '건 제외' : '')) + '</div>' : '') +
     '<div class="row" style="margin-top:10px"><button class="btn" id="qaSave" style="flex:1">설정 저장</button><button class="btn sub" id="qaRun" style="flex:1">지금 수집</button></div></div>';
   h += '<details class="card"' + (pre.url ? ' open' : '') + '><summary style="cursor:pointer;font-weight:700">✍️ 직접 올리기 (필요할 때만)</summary><div class="small">카페 회원이 올린 모래·냄새·먼지·화장실 질문글을 올리면 활동자 앱 홈에 보여요. 활동자가 자기 경험으로 댓글을 달고 댓글 활동으로 등록해요. ' +
