@@ -271,14 +271,33 @@ var UTABS = [['home', '🏠', '홈'], ['add', '✏️', '활동 등록'], ['list
 function newMsgs() { return (S.d.inq || []).filter(function (q) { var t = q.thread || []; return t.length && t[t.length - 1].by === 'admin' && !q.closed && lsGet('cm.seen.' + q.id) !== String(t.length); }).length; }
 function noFee() { return !!(S.d && S.d.st && S.d.st.noFee); }
 function uTabs() { return UTABS.filter(function (t) { return !(t[0] === 'pay' && noFee()); }); }
+function tkOn() { return !!(S.d && S.d.track && S.d.track.on); }
+function tkWait() { return ((S.d && S.d.finds) || {list: []}).list; }
+function idFields(p, me) {
+  return '<label class="f">네이버 아이디 (필수)</label><input class="in" id="' + p + 'nid" autocapitalize="off" autocomplete="off" value="' + esc(me.nid || '') + '" placeholder="예: petlove123 (@naver.com 앞부분)">' +
+    S.d.st.cafes.map(function (c, i) { return '<label class="f">' + esc(c) + ' 닉네임</label><input class="in" id="' + p + 'nk_' + i + '" autocomplete="off" value="' + esc((me.nicks || {})[c] || '') + '" placeholder="카페에 보이는 닉네임 그대로">'; }).join('') +
+    '<div class="small" style="margin-top:6px">활동하는 카페의 닉네임을 하나 이상 꼭 넣어 주세요. 띄어쓰기·특수문자까지 카페와 같아야 해요. <b>네이버 비밀번호는 절대 묻지 않아요.</b></div>';
+}
+function readIds(p) { var n = {}; S.d.st.cafes.forEach(function (c, i) { n[c] = $('#' + p + 'nk_' + i).value.trim(); }); return {nid: $('#' + p + 'nid').value.trim(), nicks: n}; }
+function renderIds() {
+  $('#app').innerHTML = '<div class="login" style="max-width:460px"><div class="card"><h3>🐾 활동 정보를 넣어 주세요</h3><div class="small">카페에 쓴 글과 댓글을 자동으로 모아 정리하는 데 써요. 이제 주소를 하나씩 등록하지 않아도 돼요.</div>' + idFields('i', S.d.me) +
+    '<div class="alert" style="margin-top:14px"><b>자동 수집 안내</b><ul style="padding-left:18px;margin:6px 0 0;line-height:1.7"><li>모으는 것: 등록한 카페에서 위 닉네임으로 쓴 글·댓글의 제목, 내용 일부, 날짜, 주소</li><li>쓰는 곳: 펫플즈 활동 확인' + (S.d.st.noFee ? '' : '과 활동비 정산') + '</li><li>오늘 이후에 쓴 것만 모으고, 이전 글은 보지 않아요.</li><li><b>개인 활동으로 고른 글은 내용을 지우고</b>, 담당자에게는 건수만 보여요.</li><li>[더보기] → [내 정보]에서 언제든 끌 수 있어요.</li></ul></div>' +
+    '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:14px"><input type="checkbox" id="iok" style="margin-top:4px"> 위 내용을 읽었고, 내 카페 글·댓글을 자동으로 모으는 것에 동의해요 (필수)</label>' +
+    '<button class="btn" id="iGo">저장하고 시작하기</button></div></div>';
+  $('#iGo').onclick = function () {
+    var f = readIds('i'); f.agree = $('#iok').checked;
+    run($('#iGo'), 'idSave', [S.t, f], '저장했어요. 이제 자동으로 모아 드려요.', function () { S.tab = 'home'; render(); window.scrollTo(0, 0); }).catch(function () {});
+  };
+}
 function renderUser() {
   var d = S.d, nm = newMsgs();
+  if (d.needId && !S.ro) return renderIds();
   if (S.tab === 'pay' && noFee()) S.tab = 'home';
   $('#app').innerHTML = '<div class="top"><div class="logo">펫플즈 <b>커뮤니티</b></div><span class="sp"></span>' +
     (S.ro ? '<button class="me" id="backAdm">← 관리자로</button>' : '<button class="me" id="meBtn">' + esc(d.me.name) + '님</button>') + '</div>' +
     (S.ro ? '<div class="alert" style="margin:0;border-radius:0">👀 ' + esc(d.me.name) + ' (' + esc(d.me.group) + ') 화면 보기 — 보기 전용</div>' : '') +
     '<main id="view"></main><nav class="nav">' + uTabs().map(function (t) {
-      return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '"><span class="ic">' + t[1] + '</span>' + t[2] + (t[0] === 'inq' && nm ? '<span class="dot">' + nm + '</span>' : '') + '</button>';
+      return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '"><span class="ic">' + t[1] + '</span>' + (t[0] === 'add' && tkOn() ? '활동 확인' : t[2]) + (t[0] === 'inq' && nm ? '<span class="dot">' + nm + '</span>' : t[0] === 'add' && tkOn() && tkWait().length ? '<span class="dot">' + tkWait().length + '</span>' : '') + '</button>';
     }).join('') + '</nav>';
   $$('.nav button').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.tab; S.sub = ''; S.f = {}; render(); window.scrollTo(0, 0); }; });
   if (S.ro) $('#backAdm').onclick = function () { S.ro = false; S.d = S.adm; S.tab = 'people'; render(); };
@@ -332,6 +351,8 @@ function uHome() {
   var lm = addMonth(m, -1), lmm = monthMoney(lm);
   if (lmm.left > 0 && !st.noFee) h += '<div class="card" data-go="pay" style="cursor:pointer"><div class="row"><b>💰 ' + (+lm.slice(5)) + '월 활동비 ' + won(lmm.left) + '원</b><span class="sp"></span><span class="badge warn">지급 예정</span></div></div>';
   if (nm) h += '<div class="card" data-go="inq" style="cursor:pointer"><b>💬 담당자 답변 ' + nm + '건</b> <span class="muted">눌러서 보기 ›</span></div>';
+  if (tkOn()) h += '<div class="card" data-go="add" style="cursor:pointer' + (tkWait().length ? ';border:1.5px solid var(--pri)' : '') + '"><div class="row"><b>🔎 ' + (tkWait().length ? '확인할 글·댓글 ' + tkWait().length + '건' : '모두 정리됐어요') + '</b><span class="sp"></span><span class="muted">활동 확인 ›</span></div>' +
+    '<div class="small" style="margin-top:4px">' + (tkWait().length ? '펫플즈 활동인지 개인 활동인지 골라 주세요.' : '카페에 쓴 글·댓글을 매일 자동으로 모아요.') + (d.track.last ? ' 마지막 수집 ' + esc(d.track.last.slice(5)) : '') + '</div></div>';
   var gOpen = lsGet('cm.guide.fold') !== '1';
   h += '<div class="card guide"><div class="row" id="gFold" style="cursor:pointer"><h3 style="margin:0">📖 활동 가이드</h3><span class="sp"></span><span class="muted">' + (gOpen ? '접기 ▲' : '펼치기 ▼') + '</span></div>' +
     (gOpen ? '<div style="margin-top:10px">' + guideHtml(st) + '</div>' : '') + '</div>';
@@ -355,7 +376,7 @@ function uHome() {
   var wq = (d.inq || []).filter(function (q) { return q.waiting; }).length;
   h += '<div class="card" data-go="inq" style="cursor:pointer"><div class="row"><b>💬 궁금한 점은 언제든 담당자에게</b><span class="sp"></span><span class="muted">문의하기 ›</span></div>' +
     '<div class="small" style="margin-top:4px">활동 방법·' + (st.noFee ? '' : '활동비·') + '제품·개인 사정 무엇이든 괜찮아요. 담당자만 볼 수 있어요.' + (wq ? ' (답변 기다리는 문의 ' + wq + '건)' : '') + '</div></div>';
-  h += '<button class="btn" data-go="add">✏️ 활동 등록하기</button>';
+  if (!tkOn()) h += '<button class="btn" data-go="add">✏️ 활동 등록하기</button>';
   $('#view').innerHTML = h;
   bindGuide(st); bindQ();
   $('#gFold').onclick = function () { lsSet('cm.guide.fold', gOpen ? '1' : '0'); render(); };
@@ -392,11 +413,39 @@ function readActForm() {
   return {date: $('#fDate').value, cafe: val('fCafe'), board: $('#fBoard').value.trim(), kind: val('fKind'), topic: val('fTopic'), qty: +$('#fQty').value || 1,
           title: $('#fTitle').value.trim(), url: $('#fUrl').value.trim(), disclosed: $('#fDisc').checked, memo: $('#fMemo').value.trim()};
 }
+var SORT_ACT = '펫플즈 활동', SORT_ME = '개인 활동';
+function uSort() {
+  var d = S.d, list = tkWait(), sel = S.sel, noF = d.st.noFee;
+  var ids = list.filter(function (x) { return sel[x.id]; }).map(function (x) { return x.id; });
+  var h = '<div class="card"><h3>🔎 활동 확인</h3><div class="small">카페에 쓴 글·댓글을 매일 자동으로 모아요.' + (d.track.last ? ' 마지막 수집 ' + esc(d.track.last.slice(5)) + '.' : ' 첫 수집을 기다리고 있어요.') + '</div>' +
+    '<table class="t" style="margin-top:10px"><tr><td style="white-space:nowrap"><b>🐾 ' + SORT_ACT + '</b></td><td>' + (noF ? '펫플즈 활동으로 한 글·댓글' : '활동비를 받는 글·댓글') + '. 담당자가 확인해요.</td></tr><tr><td style="white-space:nowrap"><b>🏠 ' + SORT_ME + '</b></td><td>평소처럼 쓴 글·댓글. 내용은 지우고 ' + (noF ? '활동에서 빠져요.' : '활동비에서 빠져요.') + '</td></tr></table>' +
+    '<div class="small" style="margin-top:8px">펫플즈 이야기나 표시 문구가 있으면 자동으로 ' + SORT_ACT + '이 돼요. 14일 동안 고르지 않으면 ' + SORT_ME + '으로 정리돼요.</div></div>';
+  h += '<div class="card"><div class="row"><h3 style="margin:0">골라 주세요 ' + list.length + '건</h3><span class="sp"></span>' + (list.length ? '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="selAll"' + allChk(list.map(function (x) { return x.id; })) + '> 모두</label>' : '') + '</div>' +
+    (list.length ? list.map(function (x) {
+      return '<div class="item" style="display:flex;gap:10px"><input type="checkbox" data-sel="' + esc(x.id) + '" ' + (sel[x.id] ? 'checked' : '') + ' style="margin-top:4px;width:20px;height:20px;flex:0 0 20px"><div style="flex:1;min-width:0"><div class="row"><span class="badge">' + esc(x.cafe) + '</span><span class="badge">' + esc(x.kind) + '</span>' + (x.tag ? '<span class="badge warn">' + esc(x.tag) + '</span>' : '') + (x.brand ? '<span class="badge pri">브랜드</span>' : '') + '<span class="sp"></span><span class="muted">' + esc(md(x.date)) + '</span></div>' +
+        '<div class="t" style="margin-top:4px">' + esc(x.title || '(제목 없음)') + '</div>' + (x.text ? '<div class="small">' + (x.kind === '댓글' ? '내 댓글: ' : '') + esc(x.text.slice(0, 90)) + '</div>' : '') +
+        (x.cls === '초과' ? '<div class="alert" style="margin:6px 0 0">' + esc(x.note) + '</div>' : '') +
+        '<div class="row" style="margin-top:8px"><button class="btn sm" data-so="활동" data-id="' + esc(x.id) + '">🐾 ' + SORT_ACT + '</button>' + (x.brand ? '' : '<button class="btn sm sub" data-so="개인" data-id="' + esc(x.id) + '">🏠 ' + SORT_ME + '</button>') + '<span class="sp"></span><a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a></div></div></div>';
+    }).join('') : '<div class="muted" style="margin-top:8px">고를 글이 없어요. 👍</div>') + '</div>';
+  h += '<div class="card"><div class="small">이번 달 ' + SORT_ME + ' ' + d.finds.mine + '건 · 등록된 활동은 [내 활동]에서 볼 수 있어요.</div><button class="btn sub" id="manAdd">✏️ 빠진 활동 직접 등록</button></div>' +
+    selBar(ids.length, '<button class="btn sm" id="sAct">펫플즈</button><button class="btn sm sub" id="sMe">개인</button>');
+  $('#view').innerHTML = h;
+  bindSel(render);
+  var go = function (btn, idl, cls) {
+    if (S.ro) return toast('보기 전용 화면이에요.');
+    if (cls === '개인' && idl.length > 1 && !confirm(idl.length + '건을 개인 활동으로 정리할까요? 내용이 지워져 되돌릴 수 없어요.')) return;
+    run(btn, 'tSort', [S.t, idl, cls], function (x) { return x.over && !x.done ? x.over : x.done + '건을 ' + (cls === '활동' ? SORT_ACT : SORT_ME) + '으로 정리했어요.' + (x.over ? ' (일부 제외: ' + x.over + ')' : ''); }, function () { S.sel = {}; render(); }).catch(function () {});
+  };
+  $$('[data-so]').forEach(function (b) { b.onclick = function () { go(b, [b.dataset.id], b.dataset.so); }; });
+  if ($('#sAct')) { $('#sAct').onclick = function () { go($('#sAct'), ids, '활동'); }; $('#sMe').onclick = function () { go($('#sMe'), ids, '개인'); }; }
+  $('#manAdd').onclick = function () { S.f = {manual: true}; render(); window.scrollTo(0, 0); };
+}
 function uAdd() {
+  if (tkOn() && !S.f.edit && !S.f.pre && !S.f.manual) return uSort();
   var d = S.d, st = d.st, edit = S.f.edit ? d.acts.filter(function (a) { return a.id === S.f.edit; })[0] : null;
   var rates = st.rates || {};
   var h = '<div class="card"><h3>' + (edit ? '활동 고치기' : '✏️ 활동 등록') + '</h3><div class="small">' + (st.noFee ? '카페에 올린 글·댓글 주소를 등록하면 담당자가 확인해요.' : '단가 · 게시글 ' + won(rates['게시글']) + '원 / 댓글 ' + won(rates['댓글']) + '원 — 담당자 검수에서 인정되면 활동비가 확정돼요.') + '</div>' +
-    (S.f.pre && !edit ? '<div class="alert" style="margin:10px 0 0">🙋 질문글에 단 댓글을 등록해요. 카페·주소가 미리 채워져 있어요.</div>' : '') + actForm(edit || S.f.pre || null, st, {phrase: st.phrase}) + '<button class="btn" id="fGo">' + (edit ? '고친 내용 저장' : '등록하기') + '</button>' + (edit ? '<button class="btn sub" id="fCancel">취소</button>' : '') + '</div>';
+    (tkOn() && !edit ? '<div class="alert" style="margin:10px 0 0">글·댓글은 매일 자동으로 모아요. 며칠이 지나도 안 보이는 것만 직접 등록해 주세요.</div>' : '') + (S.f.pre && !edit ? '<div class="alert" style="margin:10px 0 0">🙋 질문글에 단 댓글을 등록해요. 카페·주소가 미리 채워져 있어요.</div>' : '') + actForm(edit || S.f.pre || null, st, {phrase: st.phrase}) + '<button class="btn" id="fGo">' + (edit ? '고친 내용 저장' : '등록하기') + '</button>' + (edit ? '<button class="btn sub" id="fCancel">취소</button>' : '') + '</div>';
   $('#view').innerHTML = h;
   bindActForm(st.phrase);
   if (edit) $('#fCancel').onclick = function () { S.f = {}; S.tab = 'list'; render(); };
@@ -410,7 +459,7 @@ function actLine(a, opts) {
   opts = opts || {};
   return '<div class="item"><div class="row">' + statusBadge(a.status) + '<span class="badge">' + esc(a.cafe) + '</span><span class="badge">' + esc(a.kind) + (a.qty > 1 ? ' ×' + a.qty : '') + '</span>' +
     '<span class="badge ' + (a.topic === '브랜드' ? 'pri' : '') + '">' + esc(a.topic) + '</span>' + (a.topic === '브랜드' && !a.disclosed ? '<span class="badge err">표시 없음</span>' : '') +
-    (a.paid ? '<span class="badge ok">지급 완료</span>' : '') + (a.gone ? '<span class="badge err">🗑 삭제됨</span>' : '') + '<span class="sp"></span><span class="muted">' + esc(md(a.date)) + (a.est == null && a.fee == null ? '' : ' · ' + (a.status === '반려' ? '0' : won(a.est != null ? a.est : a.fee)) + '원') + '</span></div>' +
+    (a.auto ? '<span class="badge blue">자동 수집</span>' : '') + (a.paid ? '<span class="badge ok">지급 완료</span>' : '') + (a.gone ? '<span class="badge err">🗑 삭제됨</span>' : '') + '<span class="sp"></span><span class="muted">' + esc(md(a.date)) + (a.est == null && a.fee == null ? '' : ' · ' + (a.status === '반려' ? '0' : won(a.est != null ? a.est : a.fee)) + '원') + '</span></div>' +
     (opts.who ? '<div class="small" style="margin-top:4px">' + opts.who + '</div>' : '') +
     '<div class="t" style="margin-top:4px">' + esc(a.title || '(제목 없음)') + '</div>' + (a.board ? '<div class="small">' + esc(a.board) + '</div>' : '') +
     '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.url) + '</a>' +
@@ -425,11 +474,12 @@ function uList() {
   var h = '<div class="card"><div class="row"><select class="in" id="lm" style="width:auto">' + months.map(function (m) { return '<option value="' + m + '"' + (m === S.m ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('') + '</select>' +
     '<span class="sp"></span><span class="muted">' + list.length + '건</span></div><div class="chips" style="margin-top:10px" id="lst">' + ['전체', '대기', '인정', '반려'].map(function (s) { return '<span class="chip ' + (s === stf ? 'on' : '') + '" data-v="' + s + '">' + s + '</span>'; }).join('') + '</div></div>';
   h += '<div class="card">' + (list.length ? list.map(function (a) {
-    return actLine(a, {btns: a.status !== '인정' && !S.ro ? '<div class="row" style="margin-top:8px"><button class="btn sm sub" data-edit="' + a.id + '">고치기</button><button class="btn sm sub" data-del="' + a.id + '">지우기</button></div>' : ''});
+    return actLine(a, {btns: a.auto ? (a.status === '대기' && a.topic === '자유' && !S.ro ? '<div class="row" style="margin-top:8px"><button class="btn sm sub" data-me="' + a.id + '">🏠 개인 활동으로</button></div>' : a.topic === '브랜드' && !a.disclosed && a.status === '대기' ? '<div class="alert err" style="margin:6px 0 0">표시 문구가 안 보여요. 카페 글 제목이나 첫 줄에 넣어 주시면 다음 수집 때 자동으로 확인돼요.</div>' : '') : a.status !== '인정' && !S.ro ? '<div class="row" style="margin-top:8px"><button class="btn sm sub" data-edit="' + a.id + '">고치기</button><button class="btn sm sub" data-del="' + a.id + '">지우기</button></div>' : ''});
   }).join('') : '<div class="muted">기록이 없어요.</div>') + '</div>';
   $('#view').innerHTML = h;
   $('#lm').onchange = function () { S.m = this.value; render(); };
   $$('#lst [data-v]').forEach(function (c) { c.onclick = function () { S.f.st = c.dataset.v; render(); }; });
+  $$('[data-me]').forEach(function (b) { b.onclick = function () { if (confirm('개인 활동으로 바꿀까요? 이 앱에서 내용이 지워지고 활동에서 빠져요. (카페 글은 그대로예요)')) run(b, 'tSort', [S.t, [b.dataset.me], '개인'], '개인 활동으로 정리했어요.').catch(function () {}); }; });
   $$('[data-edit]').forEach(function (b) { b.onclick = function () { S.f = {edit: b.dataset.edit}; S.tab = 'add'; render(); window.scrollTo(0, 0); }; });
   $$('[data-del]').forEach(function (b) { b.onclick = function () { if (confirm('이 활동 기록을 지울까요?')) run(b, 'actDelete', [S.t, b.dataset.del], '지웠어요.').catch(function () {}); }; });
 }
@@ -523,11 +573,11 @@ function uMe() {
   var me = S.d.me;
   $('#view').innerHTML = backBtn() + '<div class="card"><h3>👤 내 정보</h3><div class="row"><b>' + esc(me.name) + '</b><span class="badge pri">' + esc(me.group) + '</span><span class="muted">아이디 = 이름</span></div>' +
     '<label class="f">연락처</label><input class="in" id="mph" value="' + esc(me.phone) + '"><label class="f">주소 (제품 받을 곳)</label>' + addrBox('m', me.zip, me.addr) +
-    '<label class="f">카페 닉네임 (고다·냥이네)</label><input class="in" id="mcafe" value="' + esc(me.cafeIds) + '" placeholder="예: 고다 냥냥집사 / 냥이네 코코맘">' +
+    idFields('m', me) + '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" id="mtk" ' + (me.trackOff ? '' : 'checked') + '> 내 카페 글·댓글 자동으로 모으기 (끄면 직접 등록해요)</label>' +
     '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" id="mkk" ' + (me.kakaoOff ? '' : 'checked') + '> 저녁에 오늘 남은 활동 카톡 알림 받기</label>' +
     '<button class="btn" id="mGo">저장</button></div>' + (S.ro ? '' : '<div class="card"><button class="btn sub" id="mPw" style="margin:0">🔒 비밀번호 바꾸기</button></div>');
   bindBack(); bindAddr('m');
-  $('#mGo').onclick = function () { if (S.ro) return toast('보기 전용 화면이에요.'); run($('#mGo'), 'profileSave', [S.t, {phone: $('#mph').value, zip: $('#mzip').value, addr: $('#maddr').value, cafeIds: $('#mcafe').value, kakaoOff: !$('#mkk').checked}], '저장했어요.').catch(function () {}); };
+  $('#mGo').onclick = function () { if (S.ro) return toast('보기 전용 화면이에요.'); run($('#mGo'), 'profileSave', [S.t, {phone: $('#mph').value, zip: $('#mzip').value, addr: $('#maddr').value, nid: readIds('m').nid, nicks: readIds('m').nicks, trackOff: !$('#mtk').checked, kakaoOff: !$('#mkk').checked}], '저장했어요.').catch(function () {}); };
   if ($('#mPw')) $('#mPw').onclick = function () { renderChangePw(false); };
 }
 var QKW = ['모래', '냄새', '먼지', '화장실', '입문', '기타'];
@@ -585,7 +635,8 @@ function guideSteps(st) {
   steps.push(['⏱', '하루 최대 인정', '카페 한 곳에서 하루 <b>게시글 ' + dl('게시글') + ' · 댓글 ' + dl('댓글') + '</b>까지만 인정돼요.' +
     (lim.topic ? '<br><span class="muted">게시글은 하루에 자유 주제 1건 + 펫플즈 주제 1건이에요.</span>' : '') +
     (hasGoal ? '<br><span class="muted">하루에 몰아서 하지 말고 며칠에 나눠 주세요. 넘친 활동은 등록되지 않아요.</span>' : '')]);
-  steps.push(['✏️', '올렸으면 바로 등록', '카페 글의 <b>[공유] → [URL 복사]</b> 후 앱 <b>[활동 등록]</b>에 붙여 넣어요. 댓글은 댓글 단 글 주소를 넣어요.']);
+  if (tkOn()) steps.push(['🔎', '등록은 자동, 구분만 해 주세요', '카페에 쓴 글·댓글은 매일 자동으로 모아요. <b>[활동 확인]</b>에서 펫플즈 활동인지 개인 활동인지만 골라 주세요. 닉네임을 바꿨다면 [내 정보]도 꼭 바꿔 주세요.']);
+  else steps.push(['✏️', '올렸으면 바로 등록', '카페 글의 <b>[공유] → [URL 복사]</b> 후 앱 <b>[활동 등록]</b>에 붙여 넣어요. 댓글은 댓글 단 글 주소를 넣어요.']);
   steps.push(['📌', '펫플즈 이야기엔 표시 문구', '제목이나 첫 줄(댓글은 댓글 안)에 꼭 넣어 주세요. 빠지면 인정되지 않아요.<div class="copy" style="margin-top:6px"><span>' + esc(st.phrase) + '</span><button class="btn sm" type="button" data-cpph>복사</button></div>']);
   steps.push(['🚫', '하지 말아 주세요', '구매 링크·쿠폰, 다른 브랜드 비방, 써 보지 않은 효과, 같은 글 복사해서 두 카페에 올리기']);
   if (!st.noFee) steps.push(['💰', '활동비', '담당자가 확인해 <b>인정한 건만</b> 드려요. ' + esc(st.payRule)]);
@@ -610,7 +661,7 @@ function uGuide() {
   bindBack();
 }
 
-var ATABS = [['dash', '📊 대시보드'], ['review', '✅ 검수'], ['acts', '📋 활동'], ['pay', '💰 정산'], ['people', '👥 인원'], ['req', '📦 제품'], ['inq', '💬 문의'], ['qs', '🙋 질문글'], ['set', '⚙ 설정']];
+var ATABS = [['dash', '📊 대시보드'], ['review', '✅ 검수'], ['acts', '📋 활동'], ['pay', '💰 정산'], ['people', '👥 인원'], ['req', '📦 제품'], ['inq', '💬 문의'], ['qs', '🙋 질문글'], ['track', '🔎 자동 추적'], ['set', '⚙ 설정']];
 function A() { return S.d; }
 function groups() { var d = A(); return d.st.groups.concat(d.ambOn ? ['앰버서더'] : []); }
 function gOk(g) { return S.g === 'all' || S.g === g; }
@@ -635,7 +686,7 @@ function renderAdmin() {
   $$('#gbar [data-g]').forEach(function (c) { c.onclick = function () { S.g = c.dataset.g; S.sel = {}; render(); }; });
   if ($('#demoBtn')) $('#demoBtn').onclick = openDemo;
   $('#rf').onclick = function () { call('boot', S.t).then(function (x) { setData(x); render(); toast('최신으로 불러왔어요.'); }).catch(function (e) { toast(e.message); }); };
-  var v = {dash: aDash, review: aReview, acts: aActs, pay: aPay, people: aPeople, req: aReq, inq: aInq, qs: aQs, set: aSet}[S.tab];
+  var v = {dash: aDash, review: aReview, acts: aActs, pay: aPay, people: aPeople, req: aReq, inq: aInq, qs: aQs, track: aTrackTab, set: aSet}[S.tab];
   (v || aDash)();
 }
 function aDash() {
@@ -815,7 +866,7 @@ function aPay() {
 }
 function aPeople() {
   var d = A(), F = S.f, q = (F.q || '').trim();
-  var list = d.users.filter(function (u) { return gOk(u.group) && (!q || (u.name + ' ' + (u.phone || '') + ' ' + (u.cafeIds || '')).indexOf(q) >= 0); });
+  var list = d.users.filter(function (u) { return gOk(u.group) && (!q || (u.name + ' ' + (u.phone || '') + ' ' + (u.cafeIds || '') + ' ' + (u.nid || '')).indexOf(q) >= 0); });
   var m = ym(d.today);
   var h = '<div class="card"><div class="row"><input class="in" id="pq" style="width:200px" placeholder="이름·연락처 검색" value="' + esc(q) + '"><span class="sp"></span>' +
     '<button class="btn sm sub" id="pbulk">여러 명 추가</button><button class="btn sm" id="padd">+ 한 명 추가</button></div>' +
@@ -828,7 +879,7 @@ function aPeople() {
       var gg = (d.st.goals || {})[u.group], pr = gg ? progOf(d.acts.filter(function (a) { return a.uid === u.id; }), d.today) : null;
       var gtxt = pr && (+gg.week['게시글'] || +gg.week['댓글']) ? '<span class="muted">이번 주 글 <b class="' + (pr.w.p >= gg.week['게시글'] ? 'ok' : '') + '">' + pr.w.p + '/' + gg.week['게시글'] + '</b> 댓글 <b class="' + (pr.w.c >= gg.week['댓글'] ? 'ok' : '') + '">' + pr.w.c + '/' + gg.week['댓글'] + '</b></span>' : '';
       return '<div class="item row"><b>' + esc(u.name) + '</b>' + (u.status !== '활동' ? '<span class="badge ' + (u.status === '중단' ? 'err' : 'warn') + '">' + esc(u.status) + '</span>' : '') +
-        (u.linked ? '<span class="badge pri">V.I.B 연동</span>' : (u.pwDefault ? '<span class="badge warn">첫 로그인 전</span>' : '')) + '<span class="muted">' + esc(u.phone || '') + (u.cafeIds ? ' · ' + esc(u.cafeIds) : '') + '</span><span class="sp"></span>' +
+        (u.linked ? '<span class="badge pri">V.I.B 연동</span>' : (u.pwDefault ? '<span class="badge warn">첫 로그인 전</span>' : '')) + '<span class="muted">' + esc(u.phone || '') + (u.cafeIds ? ' · ' + esc(u.cafeIds) : '') + '</span>' + (u.linked ? '' : !u.nid || !u.cafeIds ? '<span class="badge warn">네이버 정보 없음</span>' : u.trackOff ? '<span class="badge">자동 수집 끔</span>' : !u.trackOk ? '<span class="badge warn">동의 전</span>' : '') + '<span class="sp"></span>' +
         (gtxt || '<span class="muted">' + (+m.slice(5)) + '월 ' + n + '건</span>') + (u.linked ? '' : '<button class="btn sm sub" data-view="' + u.id + '">화면 보기</button><button class="btn sm sub" data-ued="' + u.id + '">수정</button>') + '</div>';
     }).join('') : '<div class="muted">' + (g === '앰버서더' ? '연동된 앰버서더가 없어요.' : '아직 없어요.') + '</div>') + '</div>';
   });
@@ -851,7 +902,7 @@ function userEditor(id) {
     '<div class="grid2"><div><label class="f">상태</label><select class="in" id="us">' + ['활동', '검증', '예비', '중단'].map(function (s) { return '<option' + (u.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
     '<div><label class="f">시작일</label><input class="in" type="date" id="ust" value="' + esc(u.start || d.today) + '"></div></div>' +
     '<label class="f">연락처</label><input class="in" id="uph" value="' + esc(u.phone || '') + '"><label class="f">주소</label>' + addrBox('u', u.zip, u.addr) +
-    '<label class="f">카페 닉네임</label><input class="in" id="uc" value="' + esc(u.cafeIds || '') + '" placeholder="고다 OO / 냥이네 OO">' +
+    '<label class="f">네이버 아이디</label><input class="in" id="unid" value="' + esc(u.nid || '') + '" placeholder="비워 두면 본인이 첫 로그인 때 넣어요"><div class="grid2">' + d.st.cafes.map(function (c, i) { return '<div><label class="f">' + esc(c) + ' 닉네임</label><input class="in" id="unk_' + i + '" value="' + esc((u.nicks || {})[c] || '') + '"></div>'; }).join('') + '</div>' + (u.cafeIds && !u.nid ? '<div class="small">예전 메모: ' + esc(u.cafeIds) + '</div>' : '') +
     '<div class="grid2"><div><label class="f">세금 구분</label><select class="in" id="ut">' + TX.map(function (t) { return '<option value="' + t[0] + '"' + ((u.tax || '') === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></div>' +
     '<div><label class="f">사업자명 (대행사)</label><input class="in" id="ubz" value="' + esc(u.bizName || '') + '"></div></div>' +
     '<label class="f">관리자 메모 (본인에게 안 보임)</label><textarea class="in" id="um">' + esc(u.memo || '') + '</textarea>' +
@@ -860,7 +911,7 @@ function userEditor(id) {
   sheet(h, function (el, close) {
     bindAddr('u');
     $('#uGo').onclick = function () {
-      var f = {id: id || '', name: $('#ua').value, group: $('#ug').value, status: $('#us').value, start: $('#ust').value, phone: $('#uph').value, zip: $('#uzip').value, addr: $('#uaddr').value, cafeIds: $('#uc').value, tax: $('#ut').value, bizName: $('#ubz').value, memo: $('#um').value};
+      var f = {id: id || '', name: $('#ua').value, group: $('#ug').value, status: $('#us').value, start: $('#ust').value, phone: $('#uph').value, zip: $('#uzip').value, addr: $('#uaddr').value, nid: $('#unid').value.trim(), nicks: (function () { var n = {}; d.st.cafes.forEach(function (c, i) { n[c] = $('#unk_' + i).value.trim(); }); return n; })(), tax: $('#ut').value, bizName: $('#ubz').value, memo: $('#um').value};
       run($('#uGo'), 'aUserSave', [S.t, f], '저장했어요.', function () { close(); render(); }).catch(function () {});
     };
     if (id) {
@@ -975,6 +1026,51 @@ function aQs() {
     run(b, 'aQ', [S.t, b.dataset.aq, b.dataset.id], b.dataset.aq === 'del' ? '지웠어요.' : '바꿨어요.').catch(function () {});
   }; });
   $$('[data-aqcap]').forEach(function (sel) { sel.onchange = function () { run(null, 'aQ', [S.t, 'cap', sel.dataset.aqcap, {cap: +sel.value}], '바꿨어요.').catch(function () {}); }; });
+}
+function aTrackTab() {
+  var d = A(), st = d.st, t = d.track || {pages: {}, brands: [], res: {}, cnt: {}, urls: {}};
+  var us = d.users.filter(function (u) { return !u.linked && u.status !== '중단' && gOk(u.group); }), ok = us.filter(function (u) { return u.trackOk && !u.trackOff; });
+  var h = '<div class="card"><h3>🔎 활동 자동 추적</h3><div class="small">활동자가 넣은 네이버 아이디·카페 닉네임으로, 하루 한 번 카페에서 쓴 글·댓글을 모아 정리해요. 이 PC 크롬이 켜져 있고 <b>두 카페에 가입된 네이버 계정으로 로그인</b>돼 있어야 해요. 정한 시간에 꺼져 있었으면 그날 켜졌을 때 이어서 해요.</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="tkOn" ' + (t.on ? 'checked' : '') + '> 매일 자동 추적 켜기</label>' +
+    '<label class="f">시작 시간</label><select class="in" id="tkH" style="width:auto">' + [9, 12, 15, 18, 20, 21, 22, 23].map(function (n) { return '<option value="' + n + '" ' + (n === t.hour ? 'selected' : '') + '>매일 ' + n + '시부터</option>'; }).join('') + '</select>' +
+    '<label class="f">카페 검색 주소 (처음 한 번만)</label><div class="small">① 카페 안 검색창에서 활동자 한 명의 닉네임을 <b>[작성자]</b>로 검색 → 결과 화면 주소 복사 ② 같은 닉네임을 <b>[댓글작성자]</b>로 검색 → 주소 복사 ③ 아래에 붙여 넣기. 닉네임 자리만 바꿔 가며 모든 사람을 찾아요.</div>' +
+    '<label class="f">검색할 때 쓴 닉네임</label><input class="in" id="tkS" style="max-width:260px" value="' + esc(S.f.tkS || '') + '" placeholder="예: 코코맘">' +
+    st.cafes.map(function (c, i) { var g = (t.pages || {})[c] || {}; return '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:4px"><b>' + esc(c) + '</b><div class="grid2"><div><label class="f">카페 주소 (cafe.naver.com/ 뒤 영문)</label><input class="in" id="tkU_' + i + '" value="' + esc((t.urls || {})[c] || '') + '"></div><div></div></div>' +
+      '<label class="f">[작성자] 검색 결과 주소</label><input class="in" id="tkP_' + i + '" value="' + esc(g.post || '') + '"><label class="f">[댓글작성자] 검색 결과 주소</label><input class="in" id="tkC_' + i + '" value="' + esc(g.comment || '') + '"></div>'; }).join('') +
+    '<label class="f">펫플즈 활동으로 자동 구분할 단어 (쉼표로)</label><input class="in" id="tkB" value="' + esc((t.brands || []).join(', ')) + '"><div class="small">그룹별 표시 문구는 자동으로 포함돼요. 이 단어가 있는 글은 활동자가 개인 활동으로 바꿀 수 없어요.</div>' +
+    '<div class="row" style="margin-top:10px"><button class="btn" id="tkSave" style="flex:1">설정 저장</button><button class="btn sub" id="tkTest" style="flex:1">시험하기</button><button class="btn sub" id="tkGo" style="flex:1">지금 추적</button></div><div id="tkOut">' + (S.f.tkOut || '') + '</div></div>';
+  h += '<div class="card"><h3>사람별 현황 <span class="muted">추적 중 ' + ok.length + '명 / ' + us.length + '명 · ' + (+d.today.slice(5, 7)) + '월</span></h3>' + (us.length ? '<div style="overflow-x:auto"><table class="t"><tr><th>이름</th><th>네이버 아이디 · 닉네임</th><th>펫플즈 활동</th><th>본인 확인 전</th><th>개인</th><th>마지막 추적</th></tr>' + us.map(function (u) {
+    var c = (t.cnt || {})[u.id] || {}, r = (t.res || {})[u.id];
+    return '<tr><td><b>' + esc(u.name) + '</b><div class="small">' + esc(u.group) + '</div></td><td>' + (u.nid ? esc(u.nid) + '<div class="small">' + esc(u.cafeIds) + '</div>' : '<span class="badge warn">입력 전</span>') + '</td><td class="n">' + (c['활동'] || 0) + '</td><td class="n">' + ((c['확인'] || 0) + (c['초과'] || 0)) + '</td><td class="n">' + (c['개인'] || 0) + '</td><td class="small">' +
+      (u.trackOff ? '본인이 끔' : !u.trackOk ? '동의 전' : r ? esc(r.at.slice(5)) + ' · ' + r.found + '건' + (r.err ? '<div class="bad">' + esc(r.err) + '</div>' : '') : '아직') + '</td></tr>';
+  }).join('') + '</table></div>' : '<div class="muted">활동자를 먼저 추가해 주세요.</div>') + '<div class="small" style="margin-top:8px">개인 활동은 제목·내용을 저장하지 않아 건수만 보여요. 계속 0건이면 닉네임이 바뀌었는지 확인해 주세요.</div></div>';
+  $('#view').innerHTML = h;
+  $('#tkSave').onclick = function () {
+    var urls = {}, pages = {}; st.cafes.forEach(function (c, i) { urls[c] = $('#tkU_' + i).value.trim(); pages[c] = {post: $('#tkP_' + i).value.trim(), comment: $('#tkC_' + i).value.trim()}; });
+    S.f.tkS = $('#tkS').value.trim();
+    run($('#tkSave'), 'aTrack', [S.t, 'save', {on: $('#tkOn').checked, hour: +$('#tkH').value, sample: S.f.tkS, urls: urls, pages: pages, brands: $('#tkB').value.split(',')}], '저장했어요.').catch(function () {});
+  };
+  var ext = function (btn, msg, wait, done) {
+    if (!(ADMIN_ONLY && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage)) return toast('PC 관리자 확장 화면에서 눌러 주세요.');
+    busy(btn, true, wait);
+    chrome.runtime.sendMessage(msg, function (m) { var le = chrome.runtime.lastError; busy(btn, false); if (le || !m || !m.ok) return toast((m && m.error) || '끝까지 하지 못했어요. 잠시 뒤 다시 눌러 주세요.'); done(m.r || {}); });
+  };
+  $('#tkTest').onclick = function () {
+    var n = $('#tkS').value.trim(); if (!n) return toast('검색할 때 쓴 닉네임을 넣어 주세요.');
+    S.f.tkS = n;
+    ext($('#tkTest'), {track: true, test: n}, '시험하는 중... (1분쯤)', function (r) {
+      S.f.tkOut = '<div class="alert" style="margin-top:10px"><b>시험 결과</b> (저장하지 않았어요)' + (r.test || []).map(function (x) { return '<div style="margin-top:4px">' + (x.err ? '⚠️ ' : '✅ ') + esc(x.cafe) + ' ' + (x.kind === 'post' ? '글' : '댓글') + ': ' + (x.err ? esc(x.err) : x.n + '건 찾음' + (x.sample ? ' · ' + esc(x.sample) : '')) + '</div>'; }).join('') + '</div>';
+      if (S.tab === 'track') render();
+    });
+  };
+  $('#tkGo').onclick = function () {
+    if (!t.pages || !Object.keys(t.pages).length) return toast('카페 검색 주소를 먼저 저장해 주세요.');
+    if (!ok.length) return toast('네이버 정보를 넣고 동의한 활동자가 아직 없어요.');
+    ext($('#tkGo'), {track: true}, '추적하는 중... (한 명에 2~3분)', function (r) {
+      toast(r.people + '명 확인 · 새 활동 ' + r.act + '건 · 본인 확인 필요 ' + r.ask + '건' + (r.errs && r.errs.length ? ' · 문제 ' + r.errs.length + '건' : ''));
+      call('boot', S.t).then(function (x) { setData(x); if (S.tab === 'track') render(); }).catch(function () {});
+    });
+  };
 }
 function qHash() {
   var m = /[#&]qadd=([^&]+)(?:&t=([^&]*))?/.exec(location.hash || '');
